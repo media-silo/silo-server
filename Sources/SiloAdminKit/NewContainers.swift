@@ -81,9 +81,9 @@ extension ReviewWalk {
     }
 
     /// The containers added beneath a held stop, in its children's order: each a new stop drafted from
-    /// nothing, neither a missing child nor a group of its missing episodes.
+    /// nothing, neither a missing child, a group of its missing episodes nor made of a special placed there.
     public func addedContainers(at stop: String) -> [String] {
-        let groups = Set((stops[stop]?.groups ?? []).map(\.id))
+        let groups = Set((stops[stop]?.groups ?? []).map(\.id)).union(madeOfSpecials(at: stop))
         return (stops[stop]?.children ?? []).filter { id in
             guard let tree = drafts[id], tree.creating.parent == stop else { return false }
             return Self.missing(tree) == "group:\(id)" && !groups.contains(id)
