@@ -3098,7 +3098,7 @@ components:
 
     ContainerSummary:
       type: object
-      required: [id, library, type, title, displayTitle, listed]
+      required: [id, library, type, title, displayTitle, listed, hasChildren]
       properties:
         id:
           type: string
@@ -3123,6 +3123,9 @@ components:
           type: boolean
         parent:
           type: string
+        hasChildren:
+          type: boolean
+          description: Whether the container's library holds any container beneath it, listed or not.
 
     Container:
       type: object

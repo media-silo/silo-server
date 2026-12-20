@@ -132,15 +132,23 @@ private struct LibraryNode: View {
 }
 
 /// One container in the tree, and its children beneath it once it is opened: read from the silo when
-/// it is first disclosed, since only the container's own reading names its children.
+/// it is first disclosed, since only the container's own reading names its children. Its summary says
+/// whether there are any, so one with none has nothing to disclose before it is read.
 private struct ContainerNode: View {
     let summary: SiloClient.ContainerSummary
     let key: ConsoleModel.ContainerKey
     let model: ConsoleModel
     @State private var expanded = false
 
+    /// Whether there is anything to disclose: as the container's own reading says once it is opened, and
+    /// as its summary says before. Where the silo does not say, there may be, so it can be disclosed.
+    private var hasChildren: Bool {
+        if let opened = model.containers[key] { return !opened.container.container.children.isEmpty }
+        return summary.hasChildren ?? true
+    }
+
     var body: some View {
-        if let opened = model.containers[key], opened.container.container.children.isEmpty {
+        if !hasChildren {
             label.tag(ConsoleModel.Browsed.container(key))
         } else {
             DisclosureGroup(isExpanded: $expanded) {

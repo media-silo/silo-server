@@ -131,6 +131,12 @@ struct IndexTests {
         #expect(serial.typeLabel == "Story")
         #expect(try index.sidecar(Self.serial.id, in: "main")?.container == Self.serial)
         #expect(try index.children(of: Self.series.id, in: "main").map(\.id) == [Self.season.id.value])
+        let held = [Self.series, Self.season, Self.serial]
+        #expect(
+            try index.summaries(of: held.compactMap { try index.container($0.id, in: "main") }).map(\.hasChildren)
+                == [true, true, false],
+            "a container with nothing beneath it says so"
+        )
         #expect(try index.items(of: Self.serial.id, in: "main").map(\.id) == ["part1", "part2", "now-and-then"])
         #expect(try index.items(of: Self.serial.id, in: "main").map(\.isExtra) == [false, false, true])
 

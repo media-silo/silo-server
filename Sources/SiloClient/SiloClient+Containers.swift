@@ -19,6 +19,8 @@ extension SiloClient {
         public var outline: String?
         public var listed: Bool
         public var parent: String?
+        /// Whether the library holds any container beneath this one; nil from a silo that does not say.
+        public var hasChildren: Bool?
     }
 
     /// A container as a library's sidecar says it, with that library's presentations of each item.

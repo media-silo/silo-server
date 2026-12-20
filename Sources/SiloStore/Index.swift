@@ -181,6 +181,23 @@ public struct Index: Sendable {
         }
     }
 
+    /// These containers as summaries, in their order: each with whether its library holds any container
+    /// beneath it. That is asked of the rows rather than kept on them, so a child gained or lost needs
+    /// nothing written to its parent.
+    public func summaries(of containers: [IndexedContainer]) throws -> [IndexedSummary] {
+        try queue.read { db in
+            let held = try db.cachedStatement(
+                sql: "SELECT EXISTS (SELECT 1 FROM container WHERE library = ? AND parent = ?)"
+            )
+            return try containers.map { container in
+                IndexedSummary(
+                    container: container,
+                    hasChildren: try Bool.fetchOne(held, arguments: [container.library, container.id]) ?? false
+                )
+            }
+        }
+    }
+
     public func items(of id: ContainerID, in library: String) throws -> [IndexedItem] {
         try queue.read { db in
             try IndexedItem.filter(Column("library") == library && Column("container") == id.value).order(
@@ -334,6 +351,13 @@ public struct IndexedContainer: Codable, Hashable, Sendable, FetchableRecord, Pe
     public static func digest(of document: Data) -> String {
         SHA256.hash(data: document).map { String(format: "%02x", $0) }.joined()
     }
+}
+
+/// A container's row with what a summary says of it that the row does not.
+public struct IndexedSummary: Hashable, Sendable {
+    public var container: IndexedContainer
+    /// Whether the container's library holds any container beneath it, listed or not.
+    public var hasChildren: Bool
 }
 
 public struct IndexedItem: Codable, Hashable, Sendable, FetchableRecord, PersistableRecord {
