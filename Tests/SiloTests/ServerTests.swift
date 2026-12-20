@@ -3612,6 +3612,43 @@ extension ServerTests {
         }
     }
 
+    /// Every list of summaries says which of its containers have children, through the client's own type.
+    @Test func aSummarySaysWhetherItHasChildren() async throws {
+        let episode = Self.episode("0000000000000075", "Aldhani", premiered: "2022-10-05")
+        let season = Container(
+            id: ContainerID("0000000000000076")!,
+            type: .season,
+            title: Title("Season 1")!,
+            year: 2022,
+            externalRefs: [ExternalRef(provider: .tvdb, value: "7600076")],
+            sequences: [
+                Sequence(
+                    id: "episodes",
+                    items: [.child(Entry.Child(id: ItemID("aldhani")!, container: episode.id))]
+                )
+            ]
+        )
+        try await withLibrary("summarised", holding: [season, episode]) { client in
+            for route in [
+                "/v1/libraries/summarised/containers", "/v1/containers?library=summarised",
+                "/v1/lookup?provider=tvdb&value=7600076",
+            ] {
+                let summaries = try SiloClient.decoder.decode(
+                    [SiloClient.ContainerSummary].self,
+                    from: try await client.get(route).body
+                )
+                #expect(summaries.map(\.id) == [season.id.value], "\(route)")
+                #expect(summaries.map(\.hasChildren) == [true], "\(route)")
+            }
+            let read = try SiloClient.decoder.decode(
+                SiloClient.LibraryContainer.self,
+                from: try await client.get("/v1/libraries/summarised/containers/\(season.id)").body
+            )
+            #expect(read.container.children.map(\.id) == [episode.id.value])
+            #expect(read.container.children.map(\.hasChildren) == [false], "known before the episode is read")
+        }
+    }
+
     @Test func aCreateCarriesItsAttributions() async throws {
         let film = Self.attributedFilm("0000000000000061")
         try await withAttributionLibrary("attributed-create", film: film, attributed: true) { client, route in

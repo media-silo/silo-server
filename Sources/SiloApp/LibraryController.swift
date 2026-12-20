@@ -58,7 +58,7 @@ package struct LibraryController {
 
     @Operation
     package func listContainers(@Query library: String?) async throws -> [Components.Schemas.ContainerSummary] {
-        try index.roots(in: library).map(Mapping.summary)
+        try index.summaries(of: index.roots(in: library)).map(Mapping.summary)
     }
 
     /// A container in several libraries is answered from the first that holds it, in the order
@@ -79,7 +79,7 @@ package struct LibraryController {
     @ErrorResponse(NoSuchLibrary.self, .notFound)
     package func listLibraryContainers(@Path library: String) async throws -> [Components.Schemas.ContainerSummary] {
         guard libraries.library(library) != nil else { throw NoSuchLibrary() }
-        return try index.roots(in: library, listedOnly: false).map(Mapping.summary)
+        return try index.summaries(of: index.roots(in: library, listedOnly: false)).map(Mapping.summary)
     }
 
     @Operation
@@ -118,7 +118,7 @@ package struct LibraryController {
         return Mapping.container(
             row,
             sidecar: sidecar,
-            children: try index.children(of: row.containerID, in: row.library),
+            children: try index.summaries(of: index.children(of: row.containerID, in: row.library)),
             presentations: try index.presentations(of: row.containerID, in: row.library),
             profile: profile
         )
@@ -129,7 +129,8 @@ package struct LibraryController {
         @Query provider: String,
         @Query value: String
     ) async throws -> [Components.Schemas.ContainerSummary] {
-        try index.lookup(provider: Provider(rawValue: provider), value: value).map(Mapping.summary)
+        try index.summaries(of: index.lookup(provider: Provider(rawValue: provider), value: value))
+            .map(Mapping.summary)
     }
 
     @Operation

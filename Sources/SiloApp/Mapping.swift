@@ -44,8 +44,9 @@ package struct CreateRefusedResult: Error {
 /// The index's rows and the sidecar's values as the document's types. One direction only: the API
 /// is a projection of the model, never a place the model is edited.
 enum Mapping {
-    static func summary(_ row: IndexedContainer) -> Components.Schemas.ContainerSummary {
-        Components.Schemas.ContainerSummary(
+    static func summary(_ summary: IndexedSummary) -> Components.Schemas.ContainerSummary {
+        let row = summary.container
+        return Components.Schemas.ContainerSummary(
             id: row.id,
             library: row.library,
             _type: row.type,
@@ -56,14 +57,15 @@ enum Mapping {
             outline: row.outline,
             premiered: row.premiered,
             listed: row.listed,
-            parent: row.parent
+            parent: row.parent,
+            hasChildren: summary.hasChildren
         )
     }
 
     static func container(
         _ row: IndexedContainer,
         sidecar: Sidecar,
-        children: [IndexedContainer],
+        children: [IndexedSummary],
         presentations: [IndexedPresentation],
         profile: String?
     ) -> Components.Schemas.Container {
