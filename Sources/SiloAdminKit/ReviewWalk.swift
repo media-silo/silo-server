@@ -371,7 +371,8 @@ public struct ReviewWalk: Hashable, Sendable, Identifiable, Codable, Alternative
         // A season drafted already, by a confirm made twice at once, is not drafted again; a group whose
         // episodes have changed since it was drafted is drafted again in its place.
         let drafted = Set(drafts.values.map(Self.missing))
-        for tree in new {
+        let placed = madeOfSpecials(at: id)
+        for tree in new where !placed.contains(tree.top) {
             if drafts[tree.top] != nil {
                 remove(tree.top)
             } else if drafted.contains(Self.missing(tree)) {
@@ -380,7 +381,7 @@ public struct ReviewWalk: Hashable, Sendable, Identifiable, Codable, Alternative
             drafts[tree.top] = tree
             stops[tree.top] = newStop(in: tree, tree.top, parent: id)
         }
-        draftPlaced(at: id)
+        draftPlaced(at: id, from: new)
         for var child in beneath where stops[child.id] == nil {
             // Found once missing episodes were handed to it, they are ticked to begin with.
             child.chosen.formUnion((stop.intoHeld[child.id] ?? []).map { "episode:\($0)" })
@@ -390,17 +391,6 @@ public struct ReviewWalk: Hashable, Sendable, Identifiable, Codable, Alternative
         let found = beneath.map(\.id) + tops.filter { !beneath.map(\.id).contains($0) }
         stop.children = ordered(found, beneath: id)
         stops[id] = stop
-    }
-
-    /// The new stops confirming a stop would take out of the walk: those whose missing child is no longer
-    /// chosen there, and those made of a special no longer placed there.
-    public func leaving(confirming id: String) -> [String] {
-        guard let chosen = stops[id]?.chosen else { return [] }
-        let placed = madeOfSpecials(at: id)
-        return drafts.values.filter { tree in
-            tree.creating.parent == id && !placed.contains(tree.top) && !chosen.contains(Self.missing(tree))
-        }
-        .map(\.top).sorted()
     }
 
     /// What chosen at its parent keeps a draft in the walk: the missing child or episode it is, by its

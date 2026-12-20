@@ -2235,8 +2235,12 @@ is no longer placed there SHALL leave the walk once the stop it was beneath is c
 specials placed in it unassigned. Specials placed in one new container SHALL be stored in the order its
 children list them.
 
-A walk kept with a stop confirmed before such containers were stops SHALL be read with them as pending
-stops beneath it, unless a store of it was sent or made in part.
+An episode container so added SHALL be drafted with the outline and the stills TMDb holds for the episode
+TMDb's id for the special names, found in whichever season of the series TMDb lists it, attributed to
+TMDb. One TMDb does not list, or cannot be asked of, SHALL be added with Wikidata's facts alone.
+
+A walk kept with a stop confirmed before such containers were stops SHALL be read with that stop pending
+again, so that confirming it adds them, unless a store of it was sent or made in part.
 
 #### Scenario: a series with no season
 - **WHEN** four specials of a drafted series with no season are placed in it, the series is confirmed, and
@@ -2249,6 +2253,13 @@ stops beneath it, unless a store of it was sent or made in part.
 - **THEN** the series holds those two as episode containers, the one without its date, and the third is not
   made
 
+#### Scenario: an episode TMDb lists
+- **WHEN** a season-less series' specials are placed in it and confirmed, TMDb listing one among its
+  specials, one with a still in its first season, and one in neither
+- **THEN** the first two are offered TMDb's outline, the second its still too, and the third neither
+
 Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 (`aSeasonlessSeriesSpecialsPlacedInItAreStopsOfTheWalk`,
-`aSpecialAmongASeasonsEpisodesIsAnEpisodeContainer`, `aHeldSeriesSpecialsAreTakenIntoEveryPlacement`).
+`aSpecialAmongASeasonsEpisodesIsAnEpisodeContainer`, `aHeldSeriesSpecialsAreTakenIntoEveryPlacement`,
+`aPlacedSpecialsEpisodeHasTmdbsOutlineAndStills`, `aSpecialPlacedBeneathTheSeriesIsReadThroughIt`,
+`aPlacedSpecialMovedTakesItsStopWithIt`).

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 the media-silo project authors
 
 import SmdKit
+import SmdSidecar
 
 extension Special {
     /// The container a placement makes of it beneath its home, drafted: its episode container, holding its
@@ -68,9 +69,50 @@ extension ReviewWalk {
         made(by: special).map(\.value).flatMap { drafts[$0] != nil && stops[$0] != nil ? $0 : nil }
     }
 
+    /// The new stops confirming a stop would take out of the walk: those whose missing child is no longer
+    /// chosen there, and those made of a special no longer placed there.
+    public func leaving(confirming id: String) -> [String] {
+        guard let chosen = stops[id]?.chosen else { return [] }
+        let placed = madeOfSpecials(at: id)
+        return drafts.values.filter { tree in
+            tree.creating.parent == id && !placed.contains(tree.top) && !chosen.contains(Self.missing(tree))
+        }
+        .map(\.top).sorted()
+    }
+
+    /// A draft of the container a special makes beneath the stop it is placed in, with its content when TMDb
+    /// has any: its outline, attributed, and its stills.
+    func drafted(
+        _ special: Special,
+        _ id: ContainerID,
+        at stop: String,
+        content: AdminConsole.Content? = nil
+    ) -> DraftTree {
+        var type: ContainerType?
+        if case .child(_, _, let kind)? = placements[special.id] { type = ContainerType(rawValue: kind) ?? .serial }
+        var container = special.container(id, as: type)
+        var attributions: [ContainerID: [Attribution]] = [:]
+        if let content, let overview = content.overview {
+            container.outline = overview
+            attributions[id] = [
+                Attribution(subject: .outline, provider: .tmdb, value: String(content.record.id), read: .today)
+            ]
+        }
+        return DraftTree(
+            library: library,
+            item: type == nil ? Wikidata.Item(.episode, special.id) : nil,
+            creating: ContainerDraft.Creating(parent: stop),
+            containers: [container],
+            top: id,
+            attributions: attributions,
+            images: content.map { [id: DraftTree.RecordImages($0.record, $0.images)] } ?? [:]
+        )
+    }
+
     /// Adds each container the specials placed in a stop make beneath it to the walk as a new stop. One
-    /// placed elsewhere before is moved, with what was chosen at its stop.
-    mutating func draftPlaced(at stop: String) {
+    /// placed elsewhere before is moved, with what was chosen at its stop. Each is as drafted with its
+    /// content, when it was, and otherwise as Wikidata alone has it.
+    mutating func draftPlaced(at stop: String, from new: [DraftTree] = []) {
         for special in placed(in: stop) {
             guard let id = made(by: special) else { continue }
             if let before = drafts[id.value]?.creating.parent {
@@ -81,17 +123,7 @@ extension ReviewWalk {
                 continue
             }
             guard drafts[id.value] == nil, stops[id.value] == nil else { continue }
-            var type: ContainerType?
-            if case .child(_, _, let kind)? = placements[special.id] {
-                type = ContainerType(rawValue: kind) ?? .serial
-            }
-            let tree = DraftTree(
-                library: library,
-                item: type == nil ? Wikidata.Item(.episode, special.id) : nil,
-                creating: ContainerDraft.Creating(parent: stop),
-                containers: [special.container(id, as: type)],
-                top: id
-            )
+            let tree = new.first { $0.top == id.value } ?? drafted(special, id, at: stop)
             drafts[id.value] = tree
             stops[id.value] = newStop(in: tree, id.value, parent: stop)
         }
@@ -110,18 +142,46 @@ extension ReviewWalk {
         return listed.filter(children.contains) + children.filter { !listed.contains($0) }
     }
 
-    /// A walk kept before placed specials were stops given them, beneath each stop confirmed already. One
-    /// whose store was sent, or made in part, is as it was: what it made was made with its stops.
+    /// A walk kept before placed specials were stops has each stop confirmed then pending again, so that
+    /// confirming it adds them, with their content. One whose store was sent, or made in part, is as it was:
+    /// what it made was made with its stops.
     mutating func settlingPlaced() {
         guard sending == nil, stored.isEmpty else { return }
-        for id in order where stops[id]?.taken != nil {
-            let made = madeOfSpecials(at: id)
-            guard made.contains(where: { drafts[$0] == nil }) else { continue }
-            draftPlaced(at: id)
-            let children = stops[id]?.children ?? []
-            let added = made.filter { stops[$0]?.parent == id && !children.contains($0) }.sorted()
-            let beneath = ordered(children + added, beneath: id)
-            stops[id]?.children = beneath
+        for id in order where madeOfSpecials(at: id).contains(where: { drafts[$0] == nil }) { unconfirm(id) }
+    }
+}
+
+extension AdminConsole {
+    /// A draft of each episode container the specials placed at a stop make that the walk has not drafted
+    /// yet, with TMDb's outline and stills of it, read through the series the specials are of. None when
+    /// that series carries no TMDb id, or the special none.
+    func placedDrafts(
+        confirming stop: String,
+        in walk: ReviewWalk,
+        of silo: Silo,
+        tmdb: (any TMDbSource)?
+    ) async throws -> [DraftTree] {
+        let new = walk.placed(in: stop).compactMap { special -> (special: Special, id: ContainerID, record: Int)? in
+            guard case .entry? = walk.placements[special.id], let id = walk.made(by: special),
+                walk.drafts[id.value] == nil, let record = special.episode.ref(.tmdb).flatMap({ Int($0.value) })
+            else { return nil }
+            return (special, id, record)
         }
+        guard let tmdb, !new.isEmpty, let series = try await tmdbSeries(of: walk, of: silo) else { return [] }
+        let episodes = try await Self.tmdbEpisodes(Set(new.map(\.record)), of: series, from: tmdb)
+        return try await Self.concurrently(new) { special, id, record in
+            walk.drafted(special, id, at: stop, content: await episodes.content(of: record, from: tmdb))
+        }
+    }
+
+    /// The TMDb id of the series a walk's specials are of, opened when the walk is rooted beneath it.
+    private func tmdbSeries(of walk: ReviewWalk, of silo: Silo) async throws -> String? {
+        guard let id = walk.series else { return nil }
+        var series = walk.container(id)
+        if series == nil {
+            let opened = try await open(container: id, in: walk.library, of: silo)
+            series = try SidecarFile.sidecar(from: opened.sidecar).container
+        }
+        return series?.externalRefs.first { $0.provider == .tmdb }?.value
     }
 }
