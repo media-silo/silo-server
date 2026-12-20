@@ -3612,6 +3612,31 @@ extension ServerTests {
         }
     }
 
+    /// A season's answer lists its episodes as the season orders them, which here is not by title.
+    @Test func aSeasonListsItsEpisodesInItsOwnOrder() async throws {
+        let first = Self.episode("0000000000000077", "Reckoning", premiered: "2022-09-21")
+        let second = Self.episode("0000000000000078", "Aldhani", premiered: "2022-09-28")
+        let season = Container(
+            id: ContainerID("0000000000000079")!,
+            type: .season,
+            title: Title("Season 1")!,
+            year: 2022,
+            sequences: [
+                Sequence(
+                    id: "episodes",
+                    items: [
+                        .child(Entry.Child(id: ItemID("reckoning")!, container: first.id)),
+                        .child(Entry.Child(id: ItemID("aldhani")!, container: second.id)),
+                    ]
+                )
+            ]
+        )
+        try await withLibrary("ordered", holding: [season, first, second]) { client in
+            let read = try await client.get("/v1/containers/\(season.id)").json(CreditedRead.self)
+            #expect(read.children.map(\.title) == ["Reckoning", "Aldhani"])
+        }
+    }
+
     /// Every list of summaries says which of its containers have children, through the client's own type.
     @Test func aSummarySaysWhetherItHasChildren() async throws {
         let episode = Self.episode("0000000000000075", "Aldhani", premiered: "2022-10-05")

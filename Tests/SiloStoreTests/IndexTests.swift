@@ -108,6 +108,50 @@ struct IndexTests {
         func remove() { try? FileManager.default.removeItem(at: root) }
     }
 
+    /// Children come as their parent names them, its sequences before its extras and each at its first
+    /// place, and not by title; one the parent does not name comes last.
+    @Test func childrenComeInTheOrderTheirParentNamesThem() throws {
+        func episode(_ id: String, _ title: String) -> Container {
+            Container(id: ContainerID(id)!, type: .episode, title: Title(title)!)
+        }
+        func child(_ item: String, _ container: Container) -> Entry {
+            .child(Entry.Child(id: ItemID(item)!, container: container.id))
+        }
+        let third = episode("0000000000000011", "Reckoning")
+        let first = episode("0000000000000012", "Kassa")
+        let second = episode("0000000000000013", "That Would Be Me")
+        let extra = episode("0000000000000014", "A Disney+ Day Special")
+        let unnamed = episode("0000000000000015", "Aldhani")
+        var season = Container(id: ContainerID("0000000000000010")!, type: .season, title: Title("Season 1")!)
+        season.sequences = [
+            Sequence(id: "episodes", items: [child("e1", first), child("e2", second), child("e3", third)]),
+            Sequence(id: "again", items: [child("again3", third), child("again1", first)]),
+        ]
+        season.extras = [child("special", extra)]
+
+        let index = try Index(at: nil)
+        for (container, parent) in [(season, nil)]
+            + [third, first, second, extra, unnamed].map({ ($0, Optional(season.id)) })
+        {
+            let sidecar = Sidecar(container: container)
+            try index.store(
+                IndexEntry(
+                    sidecar: sidecar,
+                    document: Data(),
+                    library: "main",
+                    folder: container.id.value,
+                    parent: parent,
+                    modified: nil,
+                    size: nil
+                )
+            )
+        }
+        #expect(
+            try index.children(of: season.id, in: "main").map(\.id)
+                == [first, second, third, extra, unnamed].map(\.id.value)
+        )
+    }
+
     @Test func aScanIndexesWhatThePlacerWrote() throws {
         let sandbox = try Sandbox()
         defer { sandbox.remove() }

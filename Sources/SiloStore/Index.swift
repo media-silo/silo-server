@@ -173,11 +173,24 @@ public struct Index: Sendable {
         return try SidecarFile.sidecar(from: row.document)
     }
 
+    /// The containers beneath one, in the order its sequences and then its extras first name them, which
+    /// is the order their folders are numbered in. One it does not name comes after those, by title.
     public func children(of id: ContainerID, in library: String) throws -> [IndexedContainer] {
         try queue.read { db in
-            try IndexedContainer.filter(Column("library") == library && Column("parent") == id.value).order(
-                Column("displayTitle")
-            ).fetchAll(db)
+            try IndexedContainer.fetchAll(
+                db,
+                sql: """
+                    SELECT container.* FROM container
+                    LEFT JOIN (
+                        SELECT childContainer, MIN(position) AS place FROM item
+                        WHERE library = :library AND container = :parent AND childContainer IS NOT NULL
+                        GROUP BY childContainer
+                    ) AS named ON named.childContainer = container.id
+                    WHERE container.library = :library AND container.parent = :parent
+                    ORDER BY named.place IS NULL, named.place, container.displayTitle
+                    """,
+                arguments: ["library": library, "parent": id.value]
+            )
         }
     }
 
