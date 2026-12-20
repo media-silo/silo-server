@@ -109,12 +109,16 @@ extension ConsoleModel {
         var confirmingBeneath = false
         /// Everything storing the walk will do, listed before any of it is done.
         var plan: ReviewWalk.Plan?
-        /// The step a store under way is on, and how many of the plan's steps it has made.
+        /// The step a store under way is on, and how many of its images and steps are sent and made.
         var storing: AdminConsole.StepProgress?
         var stored: AdminConsole.ReviewWalkStored?
         var failure: String?
 
         var stop: ReviewWalk.Stop? { walk.stops[open] }
+
+        /// Whether the walk is stored and nothing changed since is left to store. This Mac keeps it no
+        /// longer, and closing it is all that is left to do.
+        var finished: Bool { stored != nil && stored?.refusal == nil && plan?.steps.isEmpty == true }
     }
 
     /// An item being found at Wikidata: for a library, to draft from; or, for a series the library holds

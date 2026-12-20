@@ -58,7 +58,7 @@ struct WalkPane: View {
                     .textSelection(.enabled)
             }
             Text(TMDb.notice).font(.caption2).foregroundStyle(.secondary)
-            actions
+            if current.finished { finishing } else { actions }
         }
         .padding()
         .frame(minWidth: 1040, minHeight: 680)
@@ -105,6 +105,23 @@ struct WalkPane: View {
         let stops = walk.order
         let confirmed = stops.filter { walk.stops[$0]?.taken != nil }.count
         return "\(confirmed) of \(stops.count) containers confirmed"
+    }
+
+    fileprivate var pending: Int { walk.order.filter { walk.stops[$0]?.taken == nil }.count }
+
+    /// What is left once the walk is stored: to close it, this Mac keeping it no longer.
+    private var finishing: some View {
+        HStack {
+            if pending > 0 {
+                Button("Keep the Pending Containers") { model.keepPending() }
+                    .help("Closes the walk and keeps it on this Mac, to be resumed for the containers still pending.")
+            }
+            Spacer()
+            Button("Done") { model.finishWalk() }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(editing ? nil : .defaultAction)
+                .help("The silo has stored the walk. Closes it; this Mac keeps no copy.")
+        }
     }
 
     private var actions: some View {
@@ -244,7 +261,7 @@ struct WalkPane: View {
 extension WalkPane {
     @ViewBuilder
     fileprivate func storeList(_ plan: ReviewWalk.Plan) -> some View {
-        GroupBox("Storing the walk will") {
+        GroupBox(current.finished ? "The walk is stored" : "Storing the walk will") {
             VStack(alignment: .leading, spacing: 4) {
                 // A walk of a whole series lists hundreds of steps; past a few lines they scroll, so a
                 // refusal, the pending count, the progress and Store stay in the sheet beneath them.
@@ -257,7 +274,6 @@ extension WalkPane {
                     Label("Refused: \(refusal)", systemImage: "exclamationmark.octagon").foregroundStyle(.red)
                         .font(.caption).textSelection(.enabled)
                 }
-                let pending = walk.order.filter { walk.stops[$0]?.taken == nil }.count
                 if pending > 0 {
                     Text(
                         "\(pending) of \(walk.order.count) containers are pending: nothing of them is stored, nor of a new container beneath one."
@@ -271,10 +287,12 @@ extension WalkPane {
                             .foregroundStyle(.green).font(.caption)
                     }
                     Spacer()
-                    Button("Not Yet") { model.walking?.plan = nil }.disabled(current.storing != nil)
-                    Button("Store") { Task { await model.storeWalk() } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(plan.steps.isEmpty || current.storing != nil)
+                    if !current.finished {
+                        Button("Not Yet") { model.walking?.plan = nil }.disabled(current.storing != nil)
+                        Button("Store") { Task { await model.storeWalk() } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(plan.steps.isEmpty || current.storing != nil)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

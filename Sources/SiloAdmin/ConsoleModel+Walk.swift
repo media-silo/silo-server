@@ -149,9 +149,26 @@ extension ConsoleModel {
         keepWalk()
     }
 
-    /// Keeps the walk on this Mac as it stands, to be resumed after the console closes.
+    /// Closes a walk the silo has stored, which this Mac keeps no longer.
+    func finishWalk() {
+        guard let current = walking, current.finished else { return }
+        try? console.reviewWalks.remove(current.walk.id, of: current.silo.id)
+        walking = nil
+    }
+
+    /// Closes a stored walk and keeps it on this Mac, for the stops still pending in it.
+    func keepPending() {
+        walking?.plan = nil
+        keepWalk()
+        walking = nil
+    }
+
+    /// Keeps the walk on this Mac as it stands, to be resumed after the console closes. One that is
+    /// finished is not kept again by a stop of it being looked at.
     func keepWalk() {
-        guard var walk = walking?.walk, let silo = walking?.silo, walking?.resuming == false else { return }
+        guard var walk = walking?.walk, let silo = walking?.silo, walking?.resuming == false,
+            walking?.finished == false
+        else { return }
         walk.edited = .now
         walking?.walk.edited = walk.edited
         try? console.reviewWalks.save(walk, for: silo.id)
@@ -553,8 +570,9 @@ extension ConsoleModel {
             walking?.walk = stored.walk
             walking?.stored = stored
             walking?.plan = try? stored.walk.plan()
-            if stored.refusal == nil {
-                // Stored whole, the walk ends, and this Mac keeps it no longer.
+            if walking?.finished == true {
+                // Stored whole, the walk ends, and this Mac keeps it no longer. One changed after a store
+                // resumed here was sent still has that to store.
                 try? console.reviewWalks.remove(stored.walk.id, of: current.silo.id)
             } else {
                 keepWalk()

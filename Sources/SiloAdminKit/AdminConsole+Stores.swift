@@ -41,13 +41,15 @@ extension AdminConsole {
         var walk = walk
         let plan = try walk.plan()
         var asking = walk.sending != nil
+        // The images sent and the steps made are one count, so that it never goes back.
+        var before = 0
         if walk.sending == nil {
+            before = plan.images.count
             walk.sending = try await sending(plan, of: walk, on: silo, tmdb: tmdb, progress: progress)
             walk.edited = .now
             try reviewWalks.save(walk, for: silo.id)
         }
-        let total = walk.sending?.reduce(0) { $0 + $1.steps.count } ?? 0
-        var before = 0
+        let total = before + (walk.sending?.reduce(0) { $0 + $1.steps.count } ?? 0)
         while let sent = walk.sending?.first {
             let record = try await made(sent, asking: asking, of: silo, every: interval) { record in
                 guard let step = record.step, sent.described.indices.contains(step) else { return }
@@ -65,6 +67,7 @@ extension AdminConsole {
             if walk.sending?.isEmpty == false { try reviewWalks.save(walk, for: silo.id) }
         }
         walk.sending = nil
+        await progress(StepProgress("Stored", done: total, of: total))
         return ReviewWalkStored(
             walk: walk,
             stored: plan.steps.filter { walk.stored.contains($0.id) },
@@ -186,14 +189,14 @@ extension AdminConsole {
         tmdb: (any TMDbSource)?,
         progress: @Sendable (StepProgress) async -> Void
     ) async throws -> [String: String] {
-        let paths = plan.steps.compactMap { step -> String? in
-            if case .artwork(_, let path, _, _) = step.kind { path } else { nil }
-        }
+        let paths = plan.images
+        // The steps are not gathered into the silo's yet, which are as many as the plan's or fewer.
+        let total = paths.count + plan.steps.count
         guard !paths.isEmpty else { return [:] }
         guard let tmdb else { throw StoreRefused(reason: TMDb.Unavailable.noToken.reason) }
         var digests: [String: String] = [:]
         for (index, path) in paths.enumerated() where digests[path] == nil {
-            await progress(StepProgress("send the images the walk puts", done: index, of: paths.count))
+            await progress(StepProgress("send the images the walk puts", done: index, of: total))
             let image = try await tmdb.image(at: path)
             let digest = SHA256.hash(data: image).map { String(format: "%02x", $0) }.joined()
             do {
