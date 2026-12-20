@@ -3,7 +3,7 @@
 
 #if canImport(SwiftUI)
 import Foundation
-import SiloAdminKit
+@testable import SiloAdminKit
 import SiloDiscovery
 import Synchronization
 import Testing
@@ -467,6 +467,33 @@ struct ConsoleModelTests {
             model.containerRoots[silo.id]?["films"]?.map(\.displayTitle) == ["Alien (1997)"],
             "and the containers at the top of each library"
         )
+    }
+
+    /// A stored walk is done with: looking at it keeps it no more, and Done closes it and leaves no copy
+    /// on this Mac. Kept for its pending stops, it is there to be resumed.
+    @Test func aStoredWalkIsClosedAndNotKept() async throws {
+        let (model, silo) = try await changingModel(SiloState(head: 1))
+        let walk = ReviewWalk(library: "films", root: ReviewWalk.Stop(id: "01", title: "Andor", type: "series"))
+        let kept: () -> [UUID] = { model.console.reviewWalks.walks(of: silo.id).map(\.id) }
+
+        model.walking = ConsoleModel.Walking(silo: silo, walk: walk, open: walk.root)
+        model.keepWalk()
+        #expect(kept() == [walk.id])
+        model.finishWalk()
+        #expect(model.walking != nil && kept() == [walk.id], "nothing is stored yet, so there is nothing to finish")
+
+        try model.console.reviewWalks.remove(walk.id, of: silo.id)
+        model.walking?.stored = AdminConsole.ReviewWalkStored(walk: walk, stored: [], refusal: nil, rest: [])
+        model.walking?.plan = ReviewWalk.Plan(steps: [])
+        model.keepWalk()
+        #expect(kept().isEmpty, "stored, it is not kept again")
+        let stored = model.walking
+        model.finishWalk()
+        #expect(model.walking == nil && kept().isEmpty)
+
+        model.walking = stored
+        model.keepPending()
+        #expect(model.walking == nil && kept() == [walk.id])
     }
 
     @Test func withTheRootsEmptiedTheConsoleSaysSoAndShowsTheRefusal() async throws {

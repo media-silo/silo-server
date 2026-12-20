@@ -4950,7 +4950,17 @@ extension AdminConsoleTests {
             ]
         )
         let again = try await walking.walk(id, choosing: ["outline", "artwork:poster"])
-        #expect(try await console.store(again, of: home, tmdb: tmdb).refusal == nil)
+        let told = Mutex<[AdminConsole.StepProgress]>([])
+        held.stepwise.withLock { $0 = true }
+        let stored = try await console.store(again, of: home, tmdb: tmdb, pollingEvery: .milliseconds(1)) {
+            step in told.withLock { $0.append(step) }
+        }
+        held.stepwise.withLock { $0 = false }
+        #expect(stored.refusal == nil)
+        #expect(
+            told.withLock { $0 }.map { [$0.done, $0.total] } == [[0, 3], [1, 3], [2, 3], [3, 3]],
+            "the image sent and the steps made are one count, which ends full"
+        )
         let renewed = try #require(held.sidecar(alien.id))
         #expect(renewed.container.outline == Self.alienRecord.overview)
         #expect(renewed.attributions.allSatisfy { $0.read == .today } && renewed.attributions.count == 2)
@@ -5930,8 +5940,11 @@ extension AdminConsoleTests {
         #expect(stored.refusal == nil && stored.walk.sending == nil)
         #expect(held.sent.withLock { $0 }.map(\.key) == [key], "and not sent again")
         #expect(
-            told.withLock { $0 } == [AdminConsole.StepProgress("edit Season 1: its outline", done: 1, of: 2)],
-            "said as the record says it"
+            told.withLock { $0 } == [
+                AdminConsole.StepProgress("edit Season 1: its outline", done: 1, of: 2),
+                AdminConsole.StepProgress("Stored", done: 2, of: 2),
+            ],
+            "said as the record says it, and then that it is stored"
         )
         #expect(held.container(seasons[0].id)?.outline == "The first.")
     }

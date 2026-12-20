@@ -205,6 +205,13 @@ extension ReviewWalk {
         /// earlier store made the step already.
         public var made: Set<String> = []
         public var edited: Set<String> = []
+
+        /// The path at TMDb of the image each artwork step puts, in the steps' order.
+        var images: [String] {
+            steps.compactMap { step in
+                if case .artwork(_, let path, _, _) = step.kind { path } else { nil }
+            }
+        }
     }
 
     /// One thing storing the walk makes, said in words.
