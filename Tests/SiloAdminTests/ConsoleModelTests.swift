@@ -177,22 +177,25 @@ struct ConsoleModelTests {
         init(head: Int) { self.head = Mutex(head) }
     }
 
+    private nonisolated static func body(of request: URLRequest) -> String {
+        request.httpBodyStream.map { stream -> String in
+            stream.open()
+            defer { stream.close() }
+            var data = Data()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let read = stream.read(&buffer, maxLength: buffer.count)
+                guard read > 0 else { break }
+                data.append(buffer, count: read)
+            }
+            return String(decoding: data, as: UTF8.self)
+        } ?? String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+    }
+
     private nonisolated static func changingSilo(_ state: SiloState) -> @Sendable (URLRequest) -> (Int, Data)? {
         { request in
             let current = state.head.withLock { $0 }
-            let body =
-                request.httpBodyStream.map { stream -> String in
-                    stream.open()
-                    defer { stream.close() }
-                    var data = Data()
-                    var buffer = [UInt8](repeating: 0, count: 4096)
-                    while stream.hasBytesAvailable {
-                        let read = stream.read(&buffer, maxLength: buffer.count)
-                        guard read > 0 else { break }
-                        data.append(buffer, count: read)
-                    }
-                    return String(decoding: data, as: UTF8.self)
-                } ?? String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+            let body = Self.body(of: request)
             let commentary =
                 #"<ruleset format=\"1\" name=\"household\">\n<audio id=\"commentary\"><encode codec=\"aac\" bitrate=\"160k\"/></audio>\n</ruleset>"#
             switch (request.httpMethod ?? "GET", request.url?.path ?? "") {
@@ -467,6 +470,106 @@ struct ConsoleModelTests {
             model.containerRoots[silo.id]?["films"]?.map(\.displayTitle) == ["Alien (1997)"],
             "and the containers at the top of each library"
         )
+    }
+
+    /// A container's summary as a list gives it, and its own reading, for `renamingSilo`.
+    private nonisolated static func summary(_ id: String, _ title: String, parent: String? = nil) -> String {
+        let parent = parent.map { #","parent":"\#($0)""# } ?? ""
+        return
+            #"{"id":"\#(id)","library":"films","type":"series","title":"\#(title)","displayTitle":"\#(title)","listed":true\#(parent)}"#
+    }
+
+    private nonisolated static func reading(
+        _ id: String,
+        _ title: String,
+        parent: String? = nil,
+        children: [String] = []
+    ) -> Data {
+        let fields =
+            #""alternatives":[],"features":[],"sequences":[],"extras":[],"externalRefs":[],"children":[\#(children.joined(separator: ","))]"#
+        let container = summary(id, title, parent: parent).dropLast() + "," + fields + "}"
+        return Data(
+            #"{"library":"films","path":"\#(id)","digest":"\#(title)","artwork":[],"container":\#(container)}"#.utf8
+        )
+    }
+
+    /// An episode renamed in the editor is shown by its new name beneath its season as soon as it is stored,
+    /// and a container at the library's top in the library, with neither list read again.
+    @Test func aStoredNameIsShownInTheTreeAtOnce() async throws {
+        let (model, silo) = try await changingModel(SiloState(head: 3))
+        let (season, episode) = ("00000000000000a1", "00000000000000a2")
+        let held = Mutex([season: "Season 1", episode: "Part 1"])
+        let lists = Mutex(0)
+        let landed = Mutex(false)
+        let others = Self.changingSilo(SiloState(head: 3))
+        Stub.handler.withLock {
+            $0 = { request in
+                let names = held.withLock { $0 }
+                let (path, base) = (request.url?.path ?? "", "/v1/libraries/films/containers")
+                switch (request.httpMethod ?? "GET", path) {
+                case ("GET", base):
+                    lists.withLock { $0 += 1 }
+                    return (200, Data("[\(Self.summary(season, names[season]!))]".utf8))
+                case ("GET", "\(base)/\(season)"):
+                    lists.withLock { $0 += 1 }
+                    let child = Self.summary(episode, names[episode]!, parent: season)
+                    return (200, Self.reading(season, names[season]!, children: [child]))
+                case ("GET", "\(base)/\(episode)"):
+                    return (200, Self.reading(episode, names[episode]!, parent: season))
+                case ("GET", _) where path.hasSuffix("/smd"):
+                    let id = path.contains(season) ? season : episode
+                    return (
+                        200,
+                        Data(
+                            #"<container format="1" id="\#(id)" type="series"><title>\#(names[id]!)</title></container>"#
+                                .utf8
+                        )
+                    )
+                case ("PUT", "\(base)/\(episode)"):
+                    let stored = !Self.body(of: request).contains("dryRun")
+                    if stored, landed.withLock({ $0 }) { return (409, Data(#"{"detail":"it has moved on"}"#.utf8)) }
+                    if stored { held.withLock { $0[episode] = "The Pilot" } }
+                    return (200, Data(#"{"applied":\#(stored),"sidecar":"","digest":"","findings":[]}"#.utf8))
+                default: return others(request)
+                }
+            }
+        }
+        await model.loadLibraries(for: silo)
+        await model.loadContainers(for: silo)
+        func key(_ id: String) -> ConsoleModel.ContainerKey { .init(silo: silo.id, library: "films", container: id) }
+        await model.open(key(season))
+        await model.open(key(episode))
+        let shown = { model.containers[key(season)]?.container.container.children.map(\.displayTitle) }
+        #expect(shown() == ["Part 1"])
+        let read = lists.withLock { $0 }
+
+        model.editContainer(key(episode))
+        let text = try #require(model.containerDraft(of: silo)).text
+        model.editContainerDraft(text.replacingOccurrences(of: "Part 1", with: "The Pilot"), for: silo)
+        await model.beginContainerReview(for: silo)
+        await model.storeContainer()
+        #expect(model.containerReview == nil && model.containerDraft(of: silo) == nil, "stored, the draft ends")
+        #expect(shown() == ["The Pilot"])
+        #expect(model.containers[key(season)]?.container.container.children.first?.hasChildren == false)
+        #expect(lists.withLock { $0 } == read, "with neither list read again")
+
+        held.withLock { $0[season] = "Series One" }
+        await model.open(key(season))
+        #expect(model.containerRoots[silo.id]?["films"]?.map(\.displayTitle) == ["Series One"])
+
+        // Changed elsewhere, each is shown as it is found.
+        held.withLock { $0[episode] = "Pilot" }
+        await model.openAgain(in: "films", of: silo)
+        #expect(shown() == ["Pilot"])
+        model.editContainer(key(episode))
+        held.withLock { $0[episode] = "Landed" }
+        landed.withLock { $0 = true }
+        await model.beginContainerReview(for: silo)
+        await model.storeContainer()
+        #expect(model.containerReview?.landed != nil && shown() == ["Landed"], "an edit that landed first")
+        held.withLock { $0[episode] = "Latest" }
+        await model.rebaseContainerDraftOnLatest(for: silo)
+        #expect(shown() == ["Latest"])
     }
 
     /// A stored walk is done with: looking at it keeps it no more, and Done closes it and leaves no copy

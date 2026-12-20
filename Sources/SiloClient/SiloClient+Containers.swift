@@ -21,6 +21,18 @@ extension SiloClient {
         public var parent: String?
         /// Whether the library holds any container beneath this one; nil from a silo that does not say.
         public var hasChildren: Bool?
+
+        /// Says what a later reading of the container itself says of it.
+        public mutating func take(_ container: Container) {
+            type = container.type
+            title = container.title
+            displayTitle = container.displayTitle
+            year = container.year
+            typeLabel = container.typeLabel
+            outline = container.outline
+            listed = container.listed
+            hasChildren = !container.children.isEmpty
+        }
     }
 
     /// A container as a library's sidecar says it, with that library's presentations of each item.
