@@ -11,7 +11,7 @@ jobs:
     name: SwiftLint 0.63.2
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # The same SwiftLint, and the same `.swiftlint.yml`, as swift-wire's gate. Lint reads source
       # alone, so it needs no toolchain; the `unused_import` analyzer rule needs the compiler's own
       # invocations and runs in the build job instead, from that job's build log.
