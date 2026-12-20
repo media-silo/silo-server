@@ -2888,6 +2888,7 @@ extension AdminConsoleTests {
             let drafts = try await console.drafts(
                 confirming: id,
                 in: walk,
+                of: home,
                 from: database,
                 wikidata: wikidata,
                 tmdb: tmdb
@@ -4044,6 +4045,9 @@ extension AdminConsoleTests {
         walk.place(special.id, .entry(in: season.id.value, position: 1))
         try await walking.confirm(season.id.value, in: &walk)
         let id = Special(episode: special).containerID
+        #expect(walk.stops[season.id.value]?.children == [episodes[0].id, id, episodes[1].id].map(\.value))
+        #expect(try walk.plan().steps.isEmpty, "a new stop, which makes nothing until it is confirmed")
+        try await walking.confirm(id.value, choosing: walk.stops[id.value]?.chosen ?? [], in: &walk)
         #expect(try walk.plan().steps.map(\.id) == ["edit:\(season.id)", "create:\(id)"])
         #expect(try await console.store(walk, of: home, tmdb: tmdb).refusal == nil)
 
@@ -4054,6 +4058,236 @@ extension AdminConsoleTests {
         #expect(made.premiered == special.premiered && made.cast == AdminConsole.cast(of: special))
         #expect(made.externalRefs == Special(episode: special).refs)
         #expect(made.sequences.flatMap(\.items).map(\.id?.value) == ["episode"], "holding its episode")
+    }
+
+    /// A series Wikidata gives no season, its episodes its specials, holds each placed in it as an episode
+    /// container of its own: a new stop once the series is confirmed, as its children list them, made
+    /// as that stop leaves it and not before it is confirmed, and gone when the special is taken back.
+    @Test func aSeasonlessSeriesSpecialsPlacedInItAreStopsOfTheWalk() async throws {
+        let (database, folder) = Self.clone()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let parts = (1...4).map { Self.episode("Q620\($0)", "Part \($0)", aired: "2022-05-2\($0)") }
+        let ids = parts.map { Special(episode: $0).containerID.value }
+        var wikidata = FakeWikidata()
+        wikidata.series["Q620"] = Wikidata.Series(
+            work: Wikidata.Work(id: "Q620", title: "Obi-Wan Kenobi", year: 2022),
+            seasons: [],
+            specials: parts
+        )
+        let held = HeldLibrary([])
+        let (console, home) = try await Self.smddbConsole(held)
+        let walking = Walking(console: console, home: home, database: database, wikidata: wikidata, tmdb: nil)
+        guard
+            case .walk(var walk) = try await console.startWalk(
+                drafting: Wikidata.Item(.series, "Q620"),
+                into: "tv",
+                of: home,
+                from: database,
+                wikidata: wikidata,
+                tmdb: nil
+            )
+        else {
+            Issue.record("a series neither smddb nor the library holds is walked from a draft")
+            return
+        }
+        let root = walk.root
+        for part in [parts[0], parts[2], parts[3]] { walk.place(part.id, at: root, before: nil) }
+        walk.place(parts[1].id, at: root, before: DraftChild.special(Special(episode: parts[2])).key)
+        func confirm(_ id: String) async throws {
+            try await walking.confirm(id, choosing: walk.stops[id]?.chosen ?? [], in: &walk)
+        }
+
+        // Kept confirmed by a console that gave them no stops, it is pending again, to be confirmed with them.
+        var before = walk
+        before.stops[root]?.taken = walk.stops[root]?.chosen
+        let file = folder.appending(path: "kept.json")
+        try ReviewWalkStore(file: file).save(before, for: home.id)
+        let kept = try #require(ReviewWalkStore(file: file).walks(of: home.id).first)
+        #expect(kept.next == root && kept.drafts.count == 1 && kept.placements == walk.placements)
+
+        try await confirm(root)
+        let children = try #require(walk.stops[root]?.children)
+        #expect(Set(children) == Set(ids) && walk.order == [root] + children, "each a stop, beneath the series")
+        #expect(ids.allSatisfy { walk.isNew($0) && walk.state(of: $0) == .pending })
+        #expect(try walk.plan().steps.map(\.described) == ["make Obi-Wan Kenobi (2022) at the top of the library"])
+
+        // One is taken back, which takes its stop out once the series is confirmed again.
+        walk.place(parts[3].id, nil)
+        #expect(walk.leaving(confirming: root) == [ids[3]])
+        try await confirm(root)
+        #expect(walk.stops[ids[3]] == nil && walk.order.count == 4)
+
+        // One is left pending, one holds another special as an extra, and one leaves its date out.
+        walk.place(parts[3].id, .extra(of: ids[0], type: EntryType.featurette.rawValue))
+        try await confirm(ids[0])
+        walk.choose("premiered", false, at: ids[1])
+        try await confirm(ids[1])
+        #expect(walk.state(of: ids[1]) == .willCreate)
+        #expect(try await console.store(walk, of: home, tmdb: nil).refusal == nil)
+
+        let series = try #require(held.container(ContainerID(root)!))
+        #expect(series.childContainerIDs.map(\.value) == children.filter { $0 == ids[0] || $0 == ids[1] })
+        #expect(series.sequences.flatMap(\.items).allSatisfy { $0.childContainer != nil }, "no entry of its own")
+        let one = try #require(held.container(ContainerID(ids[0])!))
+        #expect(one.type == .episode && one.premiered == parts[0].premiered)
+        #expect(one.extras.flatMap(\.externalRefs) == [parts[3].item])
+        let two = try #require(held.container(ContainerID(ids[1])!))
+        #expect(two.title.rawValue == "Part 2" && two.premiered == nil, "as its own stop left it")
+        #expect(held.container(ContainerID(ids[2])!) == nil, "not confirmed, not made")
+    }
+
+    /// Each episode of a season-less series is drafted with TMDb's outline and stills of it, found in
+    /// whichever of TMDb's seasons lists it, and stored with them, credited to TMDb. One TMDb does not list
+    /// is drafted with Wikidata's facts alone, as every one is when TMDb cannot be reached.
+    @Test func aPlacedSpecialsEpisodeHasTmdbsOutlineAndStills() async throws {
+        let (database, folder) = Self.clone()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let parts = (1...3).map { Self.episode("Q620\($0)", "Part \($0)", tmdb: 62000 + $0) }
+        let ids = parts.map { Special(episode: $0).containerID.value }
+        var wikidata = FakeWikidata()
+        wikidata.series["Q620"] = Wikidata.Series(
+            work: Wikidata.Work(
+                id: "Q620",
+                title: "Obi-Wan Kenobi",
+                refs: [ExternalRef(provider: .wikidata, value: "Q620"), ExternalRef(provider: .tmdb, value: "620")]
+            ),
+            seasons: [],
+            specials: parts
+        )
+        var tmdb = FakeTMDb()
+        tmdb.add(season: 6200, number: 0, episodes: [62002: "Reva hunts."], of: 620)
+        tmdb.add(
+            season: 6201,
+            number: 1,
+            episodes: [62001: "Obi-Wan hides."],
+            stills: [62001: TMDb.EpisodeStills(series: 620, season: 1, episode: 1, still: "/one.jpg")],
+            of: 620
+        )
+        // Listed by the series and not to be read, it is passed over.
+        tmdb.series[620]?.seasons.insert(TMDb.SeasonSummary(id: 6209, number: -1, name: "Gone"), at: 0)
+        tmdb.episodeImages["620/1/1"] = TMDb.Images(stills: ["/other.jpg"])
+
+        func placed(_ tmdb: FakeTMDb, in held: HeldLibrary) async throws -> (Walking, ReviewWalk) {
+            let (console, home) = try await Self.smddbConsole(held)
+            let walking = Walking(console: console, home: home, database: database, wikidata: wikidata, tmdb: tmdb)
+            let start = try await console.startWalk(
+                drafting: Wikidata.Item(.series, "Q620"),
+                into: "tv",
+                of: home,
+                from: database,
+                wikidata: wikidata,
+                tmdb: tmdb
+            )
+            guard case .walk(var walk) = start else { throw FakeTMDb.Missing() }
+            for part in parts { walk.place(part.id, .entry(in: walk.root)) }
+            try await walking.confirm(walk.root, choosing: walk.stops[walk.root]?.chosen ?? [], in: &walk)
+            return (walking, walk)
+        }
+
+        var unreachable = tmdb
+        unreachable.unreachable = true
+        let (_, bare) = try await placed(unreachable, in: HeldLibrary([]))
+        #expect(ids.allSatisfy { bare.isNew($0) && bare.container($0)?.outline == nil })
+
+        let held = HeldLibrary([])
+        var (walking, walk) = try await placed(tmdb, in: held)
+        #expect(ids.map { walk.container($0)?.outline } == ["Obi-Wan hides.", "Reva hunts.", nil])
+        #expect(walk.stops[ids[0]]?.chosen.isSuperset(of: ["outline", "artwork:thumb"]) == true)
+        #expect(walk.image(for: "thumb", at: ids[0]) == "/one.jpg", "the still its season gives it leads")
+        #expect(walk.image(for: "thumb", at: ids[1]) == nil)
+
+        // Kept as it was when the series is confirmed again.
+        walk.choose("outline", false, at: ids[1])
+        try await walking.confirm(walk.root, choosing: walk.stops[walk.root]?.chosen ?? [], in: &walk)
+        #expect(walk.stops[ids[1]]?.chosen.contains("outline") == false)
+
+        for id in ids { try await walking.confirm(id, choosing: walk.stops[id]?.chosen ?? [], in: &walk) }
+        let plan = try walk.plan()
+        let credited = plan.steps.flatMap { step -> [[String]] in
+            guard case .create(_, _, let attributions) = step.kind else { return [] }
+            return attributions.map { [$0.container, $0.value] }
+        }
+        #expect(credited == [[ids[0], "62001"]], "one left out is not credited")
+        #expect(plan.steps.map(\.id).contains("artwork:\(ids[0]):thumb"))
+        #expect(try await walking.console.store(walk, of: walking.home, tmdb: tmdb).refusal == nil)
+        #expect(ids.map { held.container(ContainerID($0)!)?.outline } == ["Obi-Wan hides.", nil, nil])
+        #expect(held.artwork.withLock { $0[ids[0]] } == ["thumb"])
+    }
+
+    /// A walk rooted beneath a series reads the content of a special placed there through the series, which
+    /// is no stop of it. A special's containers are shown in the stop as storing would make it before any
+    /// has a stop, and one placed as a container of its own is made from its stop.
+    @Test func aSpecialPlacedBeneathTheSeriesIsReadThroughIt() async throws {
+        let (database, folder) = Self.clone()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var (wikidata, tmdb, read) = Self.seriesOne()
+        let special = Self.episode("Q6195", "Children in Need", aired: "2005-11-18", tmdb: 61095)
+        let short = Self.episode("Q6196", "Time Crash", aired: "2007-11-16", tmdb: 61096)
+        wikidata.series["Q906"]?.specials = [special, short]
+        tmdb.add(season: 9060, number: 0, episodes: [61095: "The Doctor changes.", 61096: "Two meet."], of: 906)
+        let (series, season, episodes) = Self.heldSeriesOne(read)
+        let held = HeldLibrary([series, season] + episodes)
+        let (console, home) = try await Self.smddbConsole(held)
+        let walking = Walking(console: console, home: home, database: database, wikidata: wikidata, tmdb: tmdb)
+
+        var walk = try await console.startWalk(at: season.id.value, in: "tv", of: home)
+        walk.pool(
+            try await console.specials(
+                of: series.id.value,
+                in: "tv",
+                of: home,
+                from: database,
+                wikidata: wikidata
+            )
+        )
+        try await walking.read(season.id.value, in: &walk)
+        let child = "00000000000006f1"
+        walk.place(special.id, .entry(in: season.id.value, position: 1))
+        walk.place(short.id, .child(of: season.id.value, id: child, type: ContainerType.serial.rawValue))
+        let id = Special(episode: special).containerID
+        let shown = walk.storedEntries(at: season.id.value)
+        #expect(shown.map(\.title).contains("Children in Need") && shown.filter(\.isAdded).allSatisfy(\.isContainer))
+
+        try await walking.confirm(season.id.value, in: &walk)
+        #expect(walk.container(id.value)?.outline == "The Doctor changes.")
+        #expect(walk.container(child)?.outline == nil && walk.container(child)?.type == .serial)
+        for stop in [id.value, child] {
+            try await walking.confirm(stop, choosing: walk.stops[stop]?.chosen ?? [], in: &walk)
+        }
+        #expect(try await console.store(walk, of: home, tmdb: tmdb).refusal == nil)
+        #expect(held.container(id)?.outline == "The Doctor changes.")
+        #expect(held.container(season.id)?.childContainerIDs.contains(ContainerID(child)!) == true)
+        #expect(
+            held.container(ContainerID(child)!)?.sequences.flatMap(\.items).flatMap(\.externalRefs).isEmpty == false
+        )
+    }
+
+    /// A special whose container is a stop already, placed elsewhere, takes its stop there once that is
+    /// confirmed, with what was chosen at it.
+    @Test func aPlacedSpecialMovedTakesItsStopWithIt() async throws {
+        let (database, folder) = Self.clone()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (series, contents, fakes, _, special) = Self.missingSeason()
+        let (console, home) = try await Self.smddbConsole(HeldLibrary([series] + contents))
+        let walking = Walking(console: console, home: home, database: database, fakes)
+
+        var walk = try await walking.walk(series.id.value, choosing: ["child:Q904"])
+        let new = try #require(walk.stops[series.id.value]?.children.last)
+        let season = try #require(contents.first { $0.type == .season }).id.value
+        let id = Special(episode: special).containerID.value
+        walk.place(special.id, .entry(in: new))
+        try await walking.confirm(new, choosing: walk.stops[new]?.chosen ?? [], in: &walk)
+        #expect(walk.stops[new]?.children.contains(id) == true)
+        let reference = "ref::wikidata:\(special.id)"
+        walk.choose(reference, false, at: id)
+
+        walk.place(special.id, .entry(in: season))
+        try await walking.confirm(season, in: &walk)
+        #expect(walk.stops[season]?.children.contains(id) == true && walk.stops[id]?.parent == season)
+        #expect(walk.stops[new]?.children.contains(id) == false)
+        #expect(walk.stops[id]?.chosen.contains(reference) == false, "as it was chosen before it moved")
+        try await walking.confirm(new, choosing: walk.stops[new]?.chosen ?? [], in: &walk)
+        #expect(walk.stops[id] != nil, "no longer the one it left's to take out")
     }
 
     /// A held serial carrying a Wikidata id is read against Wikidata's item for it: its episode containers
@@ -5385,6 +5619,9 @@ extension AdminConsoleTests {
         for (special, placement) in atTheSeason { walk.place(special, placement) }
         try await walking.confirm(home14, in: &walk)
         #expect(walk.unassigned.isEmpty && walk.state(of: home14) == .willEdit)
+        for new in [ownID.value, Special(episode: there).containerID.value] {
+            try await walking.confirm(new, choosing: walk.stops[new]?.chosen ?? [], in: &walk)
+        }
 
         let plan = try walk.plan()
         #expect(
@@ -5731,7 +5968,10 @@ extension AdminConsoleTests {
         try await walking.read(season, in: &walk)
         walk.place(k9.id, .entry(in: season, sequence: "stories", position: 1))
         #expect(walk.unassigned.isEmpty && walk.placed(in: season).map(\.id) == [k9.id])
+        let made = Special(episode: k9).containerID
         try await walking.confirm(season, in: &walk)
+        #expect(walk.state(of: season) == .unchanged, "its container a stop of its own, not confirmed yet")
+        try await walking.confirm(made.value, choosing: walk.stops[made.value]?.chosen ?? [], in: &walk)
         #expect(walk.state(of: season) == .willEdit, "a placement is an edit")
         walk.place(k9.id, nil)
         #expect(walk.unassigned.map(\.id) == [k9.id], "and unplaced, it is back")
@@ -5742,7 +5982,6 @@ extension AdminConsoleTests {
         #expect(walk.state(of: season) == .willEdit)
 
         let stored = try await console.store(walk, of: home, tmdb: fakes.tmdb)
-        let made = Special(episode: k9).containerID
         #expect(stored.refusal == nil && stored.stored.map(\.id) == ["edit:\(season)", "create:\(made)"])
         let items = try #require(held.container(seasons[0].id)?.sequences[0].items)
         #expect(items[1].childContainer == made, "an episode container among the serials, where it was placed")
@@ -6636,6 +6875,7 @@ extension AdminConsoleTests {
         let again = try await console.drafts(
             confirming: series.id.value,
             in: walk,
+            of: home,
             from: database,
             wikidata: fakes.wikidata,
             tmdb: fakes.tmdb
@@ -7214,6 +7454,7 @@ extension AdminConsoleTests {
         let first = try await console.drafts(
             confirming: series.id.value,
             in: walk,
+            of: home,
             from: database,
             wikidata: fakes.wikidata,
             tmdb: fakes.tmdb
@@ -7221,6 +7462,7 @@ extension AdminConsoleTests {
         let second = try await console.drafts(
             confirming: series.id.value,
             in: walk,
+            of: home,
             from: database,
             wikidata: fakes.wikidata,
             tmdb: fakes.tmdb

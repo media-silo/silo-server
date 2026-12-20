@@ -60,16 +60,20 @@ extension AdminConsole {
     /// series' season or a season's serial, filed beneath the stop's container after the children it
     /// holds; of each missing episode chosen there, as a container of its own; and of each group of its
     /// missing episodes taken, holding them as containers beneath it, drafted again when its episodes
-    /// have changed: what confirming the stop adds as new stops. A season's content is read through the
-    /// TMDb id the stop's series carries, and an episode's outline is TMDb's that the stop's reading read.
+    /// have changed; and of each episode container a special placed there makes, with TMDb's content for
+    /// it: what confirming the stop adds as new stops. A season's content is read through the TMDb id the
+    /// stop's series carries, and a missing episode's outline is TMDb's that the stop's reading read.
+    // swiftlint:disable:next function_parameter_count
     public func drafts(
         confirming id: String,
         in walk: ReviewWalk,
+        of silo: Silo,
         from database: any ContainerDatabase,
         wikidata: any WikidataSource,
         tmdb: (any TMDbSource)?
     ) async throws -> [DraftTree] {
-        guard let stop = walk.stops[id], stop.comparison != nil else { return [] }
+        let placed = try await placedDrafts(confirming: id, in: walk, of: silo, tmdb: tmdb)
+        guard let stop = walk.stops[id], stop.comparison != nil else { return placed }
         let drafted = Set(walk.drafts.values.map(ReviewWalk.missing))
         let held = walk.container(id)
         let sequence = held?.sequences.first { $0.items.contains { $0.childContainer != nil } }?.id
@@ -91,7 +95,7 @@ extension AdminConsole {
                 )
             )
         }
-        return trees
+        return trees + placed
             + (try await episodeDrafts(confirming: id, in: walk, from: database, wikidata: wikidata, tmdb: tmdb))
     }
 
@@ -124,10 +128,9 @@ extension AdminConsole {
     }
 
     /// A special put where the operator placed it, as part of the change of the container it is placed
-    /// in: an entry or an extra of it, an episode container of its own in a season's run of them, made
-    /// beneath it, a container of its own beneath it, a ref from it to a duplicate's home or a breakout's
-    /// entry, or, in the series, declined. What it makes of other containers is gathered as their edits;
-    /// a new breakout gains the entry itself.
+    /// in: an entry or an extra of it, a ref from it to a duplicate's home or a breakout's entry, or, in
+    /// the series, declined. What it makes of other containers is gathered as their edits; a new breakout
+    /// gains the entry itself. One that makes a container of its own is the walk's to make.
     nonisolated static func place(
         _ special: Special,
         _ placement: SpecialPlacement,
@@ -135,12 +138,9 @@ extension AdminConsole {
         in container: inout Container,
         declined: inout [ExternalRef],
         made: inout [String: Container],
-        edits: inout [DraftTree.Making.HeldEdit],
-        children: inout [Container]
+        edits: inout [DraftTree.Making.HeldEdit]
     ) {
         switch placement {
-        case .entry(_, let sequence, let position) where DraftTree.runsEpisodes(container):
-            children.append(DraftTree.episode(special, into: &container, sequence: sequence, at: position))
         case .entry(_, let sequence, let position):
             DraftTree.insert(
                 DraftTree.leaf(special, type: .episode, in: container),
@@ -152,13 +152,9 @@ extension AdminConsole {
             container.extras.append(
                 DraftTree.leaf(special, type: EntryType(rawValue: type) ?? .featurette, in: container)
             )
-        case .child(_, let id, let type):
-            guard let childID = ContainerID(id), let title = Title(special.episode.title) ?? Title("Special") else {
-                return
-            }
-            var child = Container(id: childID, type: ContainerType(rawValue: type) ?? .serial, title: title)
-            child.sequences = [Sequence(id: "parts", items: [DraftTree.leaf(special, type: .episode, in: child)])]
-            children.append(child)
+        case .child:
+            // A container of its own, made beneath the stop rather than in it.
+            break
         case .duplicate(let home, let item, let homeLibrary, _, let asExtra):
             edits.append(.init(.addRef(item: item, ref: special.episode.item), to: home, in: homeLibrary))
             guard let homeID = ContainerID(home), let itemID = ItemID(item) else { return }
@@ -409,10 +405,20 @@ extension ReviewWalk {
             tree.set(kept(container, in: tree, taking: taken, at: stop, gathering: &gathering))
         }
         let confirmed = Set(tree.containers.map(\.id.value).filter { stops[$0]?.taken != nil })
-        let placed = (specials + declined).filter { special in
+        var placed = (specials + declined).filter { special in
             !waitsOnCompanion(placements[special.id])
                 && placements[special.id].flatMap(home).map(confirmed.contains) ?? false
         }
+        // A container made of a special is made as its own stop left it, and not before that is confirmed.
+        var own: [String: [Container]] = [:]
+        var attributions: [SiloClient.CreateAttribution] = []
+        for special in placed {
+            guard let stop = ownStop(of: special) else { continue }
+            let made = making(of: stop, gathering: &gathering)?.making
+            own[special.id] = made?.documents ?? []
+            attributions += made?.attributions ?? []
+        }
+        placed.removeAll { own[$0.id]?.isEmpty == true }
         tree.specials = placed
         tree.placements = placements.filter { id, _ in placed.contains { $0.id == id } }
         tree.draftedAlternatives = draftedAlternatives.filter { confirmed.contains($0.key) }
@@ -429,7 +435,8 @@ extension ReviewWalk {
             )
             gathering.made[id] = companion
         }
-        let making = tree.making
+        var making = tree.making(from: own)
+        making.attributions += attributions
         gathering.edits += making.heldEdits.filter { !$0.change.addsEntry || gathering.made[$0.container] == nil }
         return (tree.creating, making)
     }
@@ -485,6 +492,10 @@ extension ReviewWalk {
         var declined = sidecar.declined
         for special in placed(in: id) {
             guard let placement = placements[special.id], !waitsOnCompanion(placement) else { continue }
+            if let id = made(by: special) {
+                make(special, id, placement, in: &change)
+                continue
+            }
             AdminConsole.place(
                 special,
                 placement,
@@ -492,8 +503,7 @@ extension ReviewWalk {
                 in: &change.container,
                 declined: &declined,
                 made: &gathering.made,
-                edits: &gathering.edits,
-                children: &change.children
+                edits: &gathering.edits
             )
         }
         if let order = arrangedEntries[id], !change.container.sequences.isEmpty {
@@ -521,6 +531,20 @@ extension ReviewWalk {
         if declined != sidecar.declined { draft.declined = declined }
         change.draft = draft
         return change
+    }
+
+    /// The container a special placed at a held stop makes beneath it: from its own stop once that is
+    /// confirmed, or, the walk having none for it yet, as the special drafts it. One placed as an entry is
+    /// named where it was placed.
+    private func make(_ special: Special, _ id: ContainerID, _ placement: SpecialPlacement, in change: inout Change) {
+        let own = ownStop(of: special)
+        if let own, stops[own]?.taken == nil { return }
+        guard let made = own.flatMap(container) ?? drafted(special, id, at: change.stop.id).container(id.value)
+        else { return }
+        if case .entry(_, let sequence, let position) = placement {
+            DraftTree.name(made, in: &change.container, sequence: sequence, at: position)
+        }
+        if own == nil { change.children.append(made) }
     }
 
     /// Where a stop's missing episodes go: the episode containers beneath it, held or drafted there and
@@ -837,7 +861,10 @@ extension ReviewWalk {
                 return special.episode.title
             }
         }
-        if let child = entry.childContainer { return stops[child.value]?.title ?? child.value }
+        if let child = entry.childContainer {
+            return stops[child.value]?.title
+                ?? (specials + declined).first { made(by: $0) == child }?.episode.title ?? child.value
+        }
         if let ref = entry.reference, ref.container == nil || ref.container == container.id,
             let referred = container.sequences.flatMap(\.items).first(where: { $0.id == ref.item }),
             referred.reference == nil
@@ -872,8 +899,16 @@ extension ReviewWalk {
         var walk = self
         var gathering = gathering
         if let (top, tree) = drafts.first(where: { $0.value.documents[id] != nil }) {
-            for container in tree.containers.map(\.id.value) {
-                walk.stops[container]?.taken = stops[container]?.taken ?? stops[container]?.chosen
+            // With those made of the specials placed in them, at any depth.
+            var trees = [tree]
+            var seen: Set<String> = []
+            while let next = trees.popLast() {
+                guard seen.insert(next.top).inserted else { continue }
+                let containers = Set(next.containers.map(\.id.value))
+                for container in containers {
+                    walk.stops[container]?.taken = stops[container]?.taken ?? stops[container]?.chosen
+                }
+                trees += drafts.values.filter { $0.creating.parent.map(containers.contains) ?? false }
             }
             guard let before = tree.container(id),
                 let after = walk.making(of: top, gathering: &gathering)?.making.documents.first(where: {

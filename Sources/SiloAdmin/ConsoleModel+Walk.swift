@@ -350,6 +350,7 @@ extension ConsoleModel {
             let drafts = try await console.drafts(
                 confirming: open,
                 in: current.walk,
+                of: current.silo,
                 from: database,
                 wikidata: wikidata,
                 tmdb: tmdb

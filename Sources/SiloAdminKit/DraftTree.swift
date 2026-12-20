@@ -307,120 +307,7 @@ public struct DraftTree: Hashable, Sendable, Codable, Identifiable {
     }
 
     /// The tree as creating it would make it, every placement applied.
-    public var making: Making {
-        let made = containers.filter { isMade($0.id.value) }.map(leavingOut)
-        var byID = Dictionary(made.map { ($0.id.value, $0) }, uniquingKeysWith: { first, _ in first })
-        var order = made.map(\.id.value)
-        var newBreakouts = Dictionary(
-            breakouts.compactMap { id, _ in container(id).map { (id, $0) } },
-            uniquingKeysWith: { first, _ in first }
-        )
-        var heldEdits: [Making.HeldEdit] = []
-        var declined: [ExternalRef] = []
-
-        for special in specials {
-            guard let placement = placements[special.id] else { continue }
-            switch placement {
-            case .entry(let id, let sequence, let position):
-                guard var container = byID[id] else { continue }
-                if Self.runsEpisodes(container) {
-                    let episode = Self.episode(special, into: &container, sequence: sequence, at: position)
-                    byID[episode.id.value] = episode
-                    order.append(episode.id.value)
-                } else {
-                    Self.insert(
-                        Self.leaf(special, type: .episode, in: container),
-                        into: &container,
-                        sequence: sequence,
-                        at: position
-                    )
-                }
-                byID[id] = container
-            case .extra(let id, let type):
-                guard var container = byID[id], let type = EntryType(rawValue: type) else { continue }
-                container.extras.append(Self.leaf(special, type: type, in: container))
-                byID[id] = container
-            case .child(let id, let childID, let type):
-                guard var parent = byID[id], let childID = ContainerID(childID),
-                    let type = ContainerType(rawValue: type),
-                    let title = Title(special.episode.title) ?? Title("Special")
-                else { continue }
-                var child = Container(id: childID, type: type, title: title)
-                child.sequences = [Sequence(id: "parts", items: [Self.leaf(special, type: .episode, in: child)])]
-                Self.insert(
-                    .child(Entry.Child(id: Self.itemID(for: title.rawValue, in: parent), container: childID)),
-                    into: &parent,
-                    sequence: nil,
-                    at: nil
-                )
-                byID[id] = parent
-                byID[childID.value] = child
-                order.append(childID.value)
-            case .duplicate(let home, let item, let library, let from, let asExtra):
-                guard var referrer = byID[from], let homeID = ContainerID(home), let itemID = ItemID(item) else {
-                    continue
-                }
-                Self.refer(to: EntryRef(container: homeID, item: itemID), from: &referrer, asExtra: asExtra)
-                byID[from] = referrer
-                heldEdits.append(.init(.addRef(item: item, ref: special.episode.item), to: home, in: library))
-            case .breakout(let breakoutID, let from, let asExtra):
-                guard var referrer = byID[from], let breakout = ContainerID(breakoutID) else { continue }
-                let entryID: ItemID
-                if var made = newBreakouts[breakoutID] {
-                    let leaf = Self.leaf(special, type: .episode, in: made)
-                    entryID = leaf.id!
-                    Self.insert(leaf, into: &made, sequence: nil, at: nil)
-                    newBreakouts[breakoutID] = made
-                } else {
-                    // A breakout made before is not read here, so the entry's id is one no title it
-                    // holds could have taken.
-                    entryID = special.entryID
-                    heldEdits.append(.init(.addEntry(special, id: entryID), to: breakoutID, in: library))
-                }
-                Self.refer(to: EntryRef(container: breakout, item: entryID), from: &referrer, asExtra: asExtra)
-                byID[from] = referrer
-            case .edition(let id, let title):
-                guard var container = byID[id] else { continue }
-                Self.edition(special, titled: title, in: &container)
-                byID[id] = container
-            case .version(let id, let item, let title):
-                guard var container = byID[id] else { continue }
-                Self.version(special, of: item, titled: title, in: &container)
-                byID[id] = container
-            case .alternative:
-                // Made with the alternative it is in, below.
-                continue
-            case .declined:
-                declined.append(special.episode.item)
-            }
-        }
-        let titles = Dictionary(byID.values.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
-        for (id, drafts) in draftedAlternatives {
-            guard var container = byID[id] else { continue }
-            DraftAlternative.make(drafts, specials: specials, containers: titles, in: &container)
-            byID[id] = container
-        }
-
-        let documents = order.compactMap { byID[$0] }
-        let attributions = documents.flatMap { container in
-            (self.attributions[container.id.value] ?? []).map {
-                SiloClient.CreateAttribution(
-                    container: container.id.value,
-                    subject: $0.subject.rawValue,
-                    provider: $0.provider.rawValue,
-                    value: $0.value,
-                    read: $0.read.description
-                )
-            }
-        }
-        return Making(
-            documents: documents,
-            attributions: attributions,
-            breakouts: breakouts.keys.sorted().compactMap { newBreakouts[$0] },
-            heldEdits: heldEdits,
-            declined: declined
-        )
-    }
+    public var making: Making { making(from: [:]) }
 }
 
 extension DraftTree {
@@ -435,33 +322,26 @@ extension DraftTree {
         )
     }
 
-    /// Whether a container is a season's or a serial's run of episode containers: one holding no episode
-    /// as an entry of its own in any of its sequences. One that does, held from before its episodes were
-    /// containers, takes a special as an entry of its own still.
-    static func runsEpisodes(_ container: Container) -> Bool {
-        guard container.type == .season || container.type == .serial else { return false }
+    /// Whether a container is a run of episode containers, a season's, a serial's or that of a series with
+    /// no season: one holding no episode as an entry of its own in any of its sequences. One that does,
+    /// held from before its episodes were containers, takes a special as an entry of its own still.
+    static func runsEpisodes(_ container: Container, seasonless: Bool) -> Bool {
+        guard container.type == .season || container.type == .serial || container.type == .series && seasonless
+        else { return false }
         return !container.sequences.flatMap(\.items).contains { entry in
             if case .leaf(let leaf) = entry { leaf.type == .episode } else { false }
         }
     }
 
-    /// A special placed in a season's run, as an episode is drafted: a container of its own holding its
-    /// one feature, with its title, first date, cast and crew and its references, Wikidata's, and a child
-    /// entry naming it where the special's entry would have gone.
-    static func episode(
-        _ special: Special,
-        into container: inout Container,
-        sequence: String?,
-        at position: Int?
-    ) -> Container {
-        let episode = AdminConsole.episode(special.episode, id: special.containerID)
+    /// The container made of a placed special named in the one it is placed in, where the special's entry
+    /// would have gone.
+    static func name(_ child: Container, in container: inout Container, sequence: String?, at position: Int?) {
         insert(
-            .child(Entry.Child(id: itemID(for: episode.title.rawValue, in: container), container: episode.id)),
+            .child(Entry.Child(id: itemID(for: child.title.rawValue, in: container), container: child.id)),
             into: &container,
             sequence: sequence,
             at: position
         )
-        return episode
     }
 
     static func itemID(for title: String, in container: Container) -> ItemID {

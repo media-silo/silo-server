@@ -44,7 +44,14 @@ extension AdminConsole {
         // A stop confirmed with what is ticked there, as Confirm does: the drafts its ticks make, and the
         // stops beneath it, joining the walk.
         func confirm(_ id: String, in walk: inout ReviewWalk) async throws {
-            let drafts = try await drafts(confirming: id, in: walk, from: database, wikidata: wikidata, tmdb: tmdb)
+            let drafts = try await drafts(
+                confirming: id,
+                in: walk,
+                of: silo,
+                from: database,
+                wikidata: wikidata,
+                tmdb: tmdb
+            )
             walk.confirm(id, beneath: try await stops(beneath: id, in: walk, of: silo), drafts: drafts)
         }
         var walk = walk

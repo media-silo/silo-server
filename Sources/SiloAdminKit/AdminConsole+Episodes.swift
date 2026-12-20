@@ -120,17 +120,44 @@ extension AdminConsole {
             let number = seasons.numbers[id]
         else { return nil }
         let read = try await tmdb.season(number, of: seasons.series)
-        return TMDbEpisodes(
-            outlines: Dictionary(uniqueKeysWithValues: read.episodes.map { (String($0.key), $0.value) }),
-            stills: Dictionary(uniqueKeysWithValues: read.stills.map { (String($0.key), $0.value) })
-        )
+        return TMDbEpisodes(read)
+    }
+
+    /// What TMDb holds for some episodes of a series, by its id for each, whichever of its seasons each is
+    /// in: the seasons are read in turn, the specials' first, until every one is found. Content is offered,
+    /// not needed: a season TMDb will not give is passed over.
+    nonisolated static func tmdbEpisodes(
+        _ wanted: Set<Int>,
+        of series: String,
+        from tmdb: any TMDbSource
+    ) async throws -> TMDbEpisodes {
+        var wanted = wanted
+        var found = TMDbEpisodes()
+        guard let seasons = try? await tmdbSeasons(of: series, from: tmdb) else { return found }
+        for number in seasons.numbers.values.sorted() where !wanted.isEmpty {
+            try Task.checkCancellation()
+            guard let season = try? await tmdb.season(number, of: seasons.series) else { continue }
+            let read = TMDbEpisodes(season)
+            found.outlines.merge(read.outlines) { first, _ in first }
+            found.stills.merge(read.stills) { first, _ in first }
+            wanted.subtract(season.episodes.keys)
+            wanted.subtract(season.stills.keys)
+        }
+        return found
     }
 
     /// The overviews TMDb gives a season's episodes, and where it holds their stills, by TMDb's id for
     /// each.
     struct TMDbEpisodes {
-        var outlines: [String: String]
-        var stills: [String: TMDb.EpisodeStills]
+        var outlines: [String: String] = [:]
+        var stills: [String: TMDb.EpisodeStills] = [:]
+
+        init() {}
+
+        init(_ season: TMDb.Season) {
+            outlines = Dictionary(uniqueKeysWithValues: season.episodes.map { (String($0.key), $0.value) })
+            stills = Dictionary(uniqueKeysWithValues: season.stills.map { (String($0.key), $0.value) })
+        }
 
         /// An episode's content, by TMDb's id for it: its overview, and its stills, offered for its `thumb`.
         func content(of record: Int, from tmdb: any TMDbSource) async -> Content {
