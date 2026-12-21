@@ -2674,6 +2674,60 @@ extension AdminConsoleTests {
         #expect(try await database.container(changed.id) == changed)
     }
 
+    /// A container smddb holds that the plan reaches only through a ref is a node, and its tree is not
+    /// read; one reached through a ref before its holder is found moves beneath its holder, and its
+    /// tree is read.
+    @Test func aProposalFollowsAHeldContainersTreeOnlyFromItsHolder() async throws {
+        let (database, folder) = Self.clone()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func holding(_ container: Container, _ children: [Container]) -> Container {
+            var container = container
+            container.sequences = [
+                Sequence(
+                    id: "main",
+                    items: children.map {
+                        .child(Entry.Child(id: ItemID(Slug.make(from: $0.title.rawValue))!, container: $0.id))
+                    }
+                )
+            ]
+            return container
+        }
+        func ref(_ container: Container) -> Entry {
+            .ref(EntryRef(container: container.id, item: ItemID("feature")!))
+        }
+        let clip = Container(id: ContainerID("00000000000000c2")!, type: .episode, title: Title("Clip")!)
+        let elsewhere = holding(
+            Container(id: ContainerID("00000000000000c1")!, type: .movie, title: Title("Elsewhere")!),
+            [clip]
+        )
+        let part = Container(id: ContainerID("00000000000000b3")!, type: .episode, title: Title("Part")!)
+        let episode = holding(
+            Container(id: ContainerID("00000000000000b2")!, type: .episode, title: Title("Episode")!),
+            [part]
+        )
+        let held = holding(
+            Container(id: ContainerID("00000000000000b1")!, type: .season, title: Title("Held")!),
+            [episode]
+        )
+        var new = Container(id: ContainerID("00000000000000b0")!, type: .season, title: Title("New")!)
+        new.extras = [ref(episode), ref(elsewhere)]
+        let series = holding(
+            Container(id: ContainerID("00000000000000ba")!, type: .series, title: Title("Series")!),
+            [new, held]
+        )
+        for container in [held, episode, part, elsewhere, clip] { try await database.save(container) }
+        let (console, home) = try await Self.smddbConsole(
+            HeldLibrary([series, new, held, episode, part, elsewhere, clip])
+        )
+
+        let plan = try await console.planExport(series.id.value, in: "tv", of: home, to: database)
+        #expect(plan.node(episode.id)?.namedBy == held.id, "beneath its holder, though the new season named it first")
+        #expect(plan.node(part.id)?.namedBy == episode.id, "its tree read once its holder is found")
+        #expect(plan.node(elsewhere.id)?.namedBy == new.id)
+        #expect(plan.node(clip.id) == nil, "reached through a ref alone, so its tree is not read")
+        #expect(plan.written(choosing: plan.differing) == [series.id, new.id])
+    }
+
     /// What the silo refuses, and what cannot be asked of it, comes back in its words: an id smddb does
     /// not have, a container held since the plan was made, a parent gone, a new container or a parent's
     /// edit the validator refuses; a container already named by its parent is made without an edit.

@@ -410,7 +410,7 @@ extension AdminConsole {
             public var namedBy: ContainerID?
             /// The fields its sidecar attributes to a provider whose content is not CC0, which the
             /// contribution leaves out: such a provider's contributors' writing is not smddb's to hold.
-            public var leftOut: [Attribution] = []
+            public var leftOut: [Attribution]
 
             public var id: ContainerID { container.id }
 
@@ -453,17 +453,17 @@ extension AdminConsole {
                 default: break
                 }
             }
-            var named: Set<ContainerID> = []
-            repeat {
-                named = Set(
+            var grew = true
+            while grew {
+                let named = Set(
                     nodes.flatMap { node in
                         (written.contains(node.id) ? node.container : node.record)?.namedContainerIDs ?? []
                     }
                 )
                 let more = nodes.filter { $0.record == nil && named.contains($0.id) && !written.contains($0.id) }
-                if more.isEmpty { break }
                 written.formUnion(more.map(\.id))
-            } while true
+                grew = !more.isEmpty
+            }
             return written
         }
     }
