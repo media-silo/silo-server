@@ -95,7 +95,11 @@ public enum ListChange<Element: Hashable & Sendable>: Hashable, Sendable {
             var current = [row + 1]
             for (column, against) in other.enumerated() {
                 current.append(
-                    Swift.min(previous[column + 1] + 1, current[column] + 1, previous[column] + (character == against ? 0 : 1))
+                    Swift.min(
+                        previous[column + 1] + 1,
+                        current[column] + 1,
+                        previous[column] + (character == against ? 0 : 1)
+                    )
                 )
             }
             previous = current
