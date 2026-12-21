@@ -106,7 +106,7 @@ struct LibrariesPane: View {
                                 if let library = report.editable.libraries.first(where: { $0.id == id }) {
                                     LibraryDetail(silo: silo, library: library, model: model) { removingLibrary = id }
                                 }
-                            case .container(let key)?:
+                            case .container(let key)?, .draft(let key)?:
                                 if let opened = model.containers[key] {
                                     ContainerDetail(key: key, opened: opened, model: model)
                                 } else {

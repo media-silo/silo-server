@@ -40,6 +40,17 @@ extension ConsoleModel {
     enum Browsed: Hashable {
         case library(String)
         case container(ContainerKey)
+        /// A container chosen by its draft's row in the browser's drafts: the same container, under a tag
+        /// of its own, since a sidebar list whose rows share a tag draws stale rows.
+        case draft(ContainerKey)
+
+        /// The container chosen, by its row in the tree or by its draft's.
+        var container: ContainerKey? {
+            switch self {
+            case .container(let key), .draft(let key): key
+            case .library: nil
+            }
+        }
     }
 
     /// A container draft's review: its difference from its base and the silo's findings before

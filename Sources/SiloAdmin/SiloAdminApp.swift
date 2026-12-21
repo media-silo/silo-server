@@ -656,7 +656,7 @@ extension ConsoleModel {
         containers = containers.filter { $0.key.silo != silo.id || $0.key.library != library }
         switch browsed[silo.id] {
         case .library(library)?: browsed[silo.id] = nil
-        case .container(let key)? where key.library == library: browsed[silo.id] = nil
+        case let chosen? where chosen.container?.library == library: browsed[silo.id] = nil
         default: break
         }
         await loadSettings(for: silo)
@@ -747,7 +747,7 @@ extension ConsoleModel {
     /// Chooses a library or a container in the browser, and reads a container chosen.
     func browse(_ chosen: Browsed?, on silo: AdminConsole.Silo) async {
         browsed[silo.id] = chosen
-        guard case .container(let key)? = chosen else { return }
+        guard let key = chosen?.container else { return }
         // A new container's draft has nothing in the library to read yet: it opens in the editor.
         if containerDraft(for: key)?.isNew == true {
             editContainer(key)
