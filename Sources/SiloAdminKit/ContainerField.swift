@@ -10,29 +10,6 @@ public enum ContainerField: CaseIterable, Hashable, Sendable {
     case title, type, typeLabel, year, yearInTitle, outline, premiered, listed
     case externalRefs, cast, crew, alternatives, defaultAlternative, features, sequences, extras, extrasAnchor
 
-    /// The field's name as the form shows it.
-    public var name: String {
-        switch self {
-        case .title: "Title"
-        case .type: "Type"
-        case .typeLabel: "Type label"
-        case .year: "Year"
-        case .yearInTitle: "Year in title"
-        case .outline: "Outline"
-        case .premiered: "Premiered"
-        case .listed: "Listed"
-        case .externalRefs: "External references"
-        case .cast: "Cast"
-        case .crew: "Crew"
-        case .alternatives: "Alternatives"
-        case .defaultAlternative: "Default alternative"
-        case .features: "Features"
-        case .sequences: "Sequences"
-        case .extras: "Extras"
-        case .extrasAnchor: "Extras anchor"
-        }
-    }
-
     /// Whether the two containers hold this field alike.
     public func isSame(in one: Container, as other: Container) -> Bool {
         switch self {
