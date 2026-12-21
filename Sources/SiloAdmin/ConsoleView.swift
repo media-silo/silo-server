@@ -6,6 +6,7 @@ import AppKit
 import Combine
 import SwiftUI
 import SiloAdminKit
+import SiloKit
 
 struct ConsoleView: View {
     @Bindable var model: ConsoleModel
@@ -205,18 +206,26 @@ private struct WithAccessPane: View {
     var body: some View {
         VStack(spacing: 12) {
             Picker("Section", selection: $model.section) {
-                ForEach(ConsoleModel.DetailSection.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(ConsoleModel.DetailSection.allCases) { Text(title(of: $0)).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 360)
+            .frame(maxWidth: 440)
             switch model.section {
             case .settings: SettingsPane(silo: silo, model: model)
             case .libraries: LibrariesPane(silo: silo, model: model)
             case .rulesets: RulesetsPane(silo: silo, model: model)
             case .outOfDate: OutOfDatePane(silo: silo, model: model)
+            case .nodes: NodesPane(silo: silo, model: model)
             }
         }
+    }
+
+    /// A section's title; the Nodes section's counts the nodes waiting on the operator.
+    private func title(of section: ConsoleModel.DetailSection) -> String {
+        guard section == .nodes else { return section.rawValue }
+        let waiting = model.nodes[silo.id]?.filter(\.isWaiting).count ?? 0
+        return waiting == 0 ? section.rawValue : "\(section.rawValue) (\(waiting))"
     }
 }
 

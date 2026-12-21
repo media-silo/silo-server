@@ -182,6 +182,7 @@ extension ConsoleModel {
         case libraries = "Libraries"
         case rulesets = "Rulesets"
         case outOfDate = "Out of Date"
+        case nodes = "Nodes"
 
         var id: String { rawValue }
     }

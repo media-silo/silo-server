@@ -6,6 +6,7 @@ import AppKit
 import SwiftUI
 import SiloAdminKit
 import SiloClient
+import SiloKit
 import SmdSidecar
 
 /// The operator's console: a window over `AdminConsole`, and thin on purpose — the kit owns the
@@ -139,6 +140,10 @@ final class ConsoleModel {
     private(set) var trialRefusals: [AdminConsole.Silo.ID: [String]] = [:]
     /// The tried trials of the open version's branch, each beside what its binding placed.
     private(set) var trials: [AdminConsole.Silo.ID: [AdminConsole.TrialComparison]] = [:]
+    /// The nodes a silo knows as last read, by its id, those waiting on the operator first.
+    private(set) var nodes: [AdminConsole.Silo.ID: [Node]] = [:]
+    /// What approving or revoking a node could not do, in words, by the silo's id.
+    var nodeProblem: [AdminConsole.Silo.ID: String] = [:]
 
     /// A branch's version to try, and the bindings to try it on: those its impact lists offered
     /// first, and any other the operator names.
@@ -170,6 +175,9 @@ final class ConsoleModel {
         guard let target = selected.single, let silo = silos.first(where: { $0.id == target }),
             silo.classification == .withAccess
         else { return }
+        // Read whatever the section, so the Nodes title counts a request that arrives while the
+        // operator is elsewhere in the silo.
+        await loadNodes(for: silo)
         switch section {
         case .settings: break
         // The walks move on by themselves, and a library added or removed elsewhere changes the
@@ -188,6 +196,7 @@ final class ConsoleModel {
             }
             await loadTrials(for: silo)
         case .outOfDate: await loadOutOfDate(for: silo)
+        case .nodes: break
         }
     }
 
@@ -295,6 +304,29 @@ final class ConsoleModel {
         if let read = try? await console.outOfDate(of: silo) {
             outOfDate[silo.id] = read
         }
+    }
+
+    /// Reads the nodes the silo knows.
+    func loadNodes(for silo: AdminConsole.Silo) async {
+        if let read = try? await console.nodes(of: silo) {
+            nodes[silo.id] = read
+        }
+    }
+
+    /// Approves a node, granting what it asks for, or revokes it, and reads the list again.
+    func decide(node: Node, approve: Bool, on silo: AdminConsole.Silo) async {
+        do {
+            if approve {
+                try await console.approve(node: node.id, on: silo)
+            } else {
+                try await console.revoke(node: node.id, on: silo)
+            }
+            nodeProblem[silo.id] = nil
+        } catch {
+            nodeProblem[silo.id] =
+                "\(node.name) could not be \(approve ? "approved" : "revoked"): \(error.localizedDescription)"
+        }
+        await loadNodes(for: silo)
     }
 
 }
