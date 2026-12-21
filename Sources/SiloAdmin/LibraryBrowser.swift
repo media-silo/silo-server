@@ -625,7 +625,7 @@ struct ContainerEditor: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!storable)
             }
-            ContainerVerdict(check: model.containerCheck(of: silo))
+            ContainerVerdict(check: model.containerCheck(of: silo), quiet: true)
             if asText {
                 TextEditor(
                     text: Binding(
@@ -639,7 +639,7 @@ struct ContainerEditor: View {
                 AttributionsLine(attributions: draft.attributions) { subject in
                     model.removeAttribution(of: subject, for: silo)
                 }
-                ContainerForm(container: value) { changed in
+                ContainerForm(container: value, base: draft.baseValue) { changed in
                     var edited = draft
                     edited.set(changed)
                     model.editContainerDraft(edited.text, for: silo)
@@ -657,18 +657,24 @@ struct ContainerEditor: View {
     }
 }
 
-/// What the silo's dry run made of the draft as last saved.
+/// What the silo's dry run made of the draft as last saved. Quiet, beside the editor, it says nothing
+/// while the silo would write the draft, as it mostly would, nor while it is checking, and keeps to
+/// what the operator is to act on: the silo's findings, the folders a store moves, and why it would
+/// not write it.
 private struct ContainerVerdict: View {
     let check: AdminConsole.ContainerCheck?
+    var quiet = false
 
     var body: some View {
         switch check {
         case .wouldWrite(let result)?:
-            Label(
-                result.findings.isEmpty ? "The silo would write it" : "The silo would write it, and says",
-                systemImage: "checkmark.circle"
-            )
-            .foregroundStyle(.green).font(.caption)
+            if !quiet {
+                Label(
+                    result.findings.isEmpty ? "The silo would write it" : "The silo would write it, and says",
+                    systemImage: "checkmark.circle"
+                )
+                .foregroundStyle(.green).font(.caption)
+            }
             FindingsList(findings: result.findings)
             if !result.moves.isEmpty {
                 Label("Stored, it moves its folders as their names change", systemImage: "folder.badge.gearshape")
@@ -688,7 +694,9 @@ private struct ContainerVerdict: View {
             Label("The silo cannot read it: \(reason)", systemImage: "exclamationmark.octagon")
                 .foregroundStyle(.red).font(.caption).textSelection(.enabled)
         case nil:
-            Label("Checking with the silo…", systemImage: "clock").foregroundStyle(.secondary).font(.caption)
+            if !quiet {
+                Label("Checking with the silo…", systemImage: "clock").foregroundStyle(.secondary).font(.caption)
+            }
         }
     }
 }
