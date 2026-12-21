@@ -429,90 +429,214 @@ struct NewContainerSheet: View {
     }
 }
 
-/// Proposing a library's container to smddb: its document's difference from smddb's record, the
-/// containers it names that smddb lacks, offered with it, those neither has, and, once offered, the
-/// files written in the clone for the operator to commit there.
+/// Proposing a library's container to smddb: the tree it leads to on one side, each container
+/// standing against smddb's record, and the difference of the one selected on the other; those
+/// neither has; and, once offered, the files written in the clone for the operator to commit there.
+/// The tree and the difference each scroll, so a long one does not push the sheet past the screen.
 struct ProposeSheet: View {
     let proposal: ConsoleModel.Proposing
     let model: ConsoleModel
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        let plan = proposal.plan
+        let written = plan.written(choosing: proposal.chosen)
         VStack(alignment: .leading, spacing: 10) {
-            Text("Propose \(proposal.plan.container.displayTitle) to smddb").font(.title3.bold())
-            Text(
-                proposal.plan.record == nil
-                    ? "smddb has no record of this container: every line is new."
-                    : "How \(proposal.plan.library)'s sidecar differs from smddb's record. Only its own fields are offered; its presentations, children's paths and rules stay the library's."
-            )
-            .foregroundStyle(.secondary)
-            DifferenceView(lines: proposal.plan.difference)
-            if !proposal.plan.leftOut.isEmpty {
-                GroupBox("Left out, as a provider's work rather than smddb's") {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(proposal.plan.leftOut.sorted { $0.key.value < $1.key.value }, id: \.key) { id, left in
-                            ForEach(left, id: \.self) { attribution in
-                                Text(
-                                    "\(id == proposal.plan.container.id ? "" : "\(id.description): ")\(attribution.subject.rawValue), attributed to \(attribution.provider.title)"
-                                )
-                                .font(.caption)
-                            }
-                        }
-                        Text("Each takes smddb's own value instead, or none.").font(.caption2).foregroundStyle(
-                            .secondary
-                        )
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            Text("Propose \(plan.root.container.displayTitle) to smddb").font(.title3.bold())
+            HStack(alignment: .top, spacing: 12) {
+                List(selection: selection) {
+                    ProposedTreeNode(
+                        plan: plan,
+                        node: plan.root,
+                        written: written,
+                        chosen: chosen,
+                        depth: 0
+                    )
+                }
+                .frame(width: 320)
+                if let node = plan.node(proposal.selected) {
+                    detail(node, written: written.contains(node.id))
                 }
             }
-            if !proposal.plan.offered.isEmpty {
-                GroupBox("Containers it names that smddb does not have") {
-                    ForEach(proposal.plan.offered, id: \.id) { offered in
-                        Toggle(
-                            offered.displayTitle,
-                            isOn: Binding(
-                                get: { model.proposing?.chosen.contains(offered.id) ?? false },
-                                set: { on in
-                                    if on {
-                                        model.proposing?.chosen.insert(offered.id)
-                                    } else {
-                                        model.proposing?.chosen.remove(offered.id)
-                                    }
-                                }
-                            )
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-            if !proposal.plan.unavailable.isEmpty {
-                Label(
-                    "It names \(proposal.plan.unavailable.map(\.value).joined(separator: ", ")), which neither smddb nor this library has, so smddb would refuse it.",
-                    systemImage: "exclamationmark.triangle"
-                )
-                .foregroundStyle(.orange).font(.caption)
-            }
-            if let refusal = proposal.refusal {
-                Label(refusal, systemImage: "exclamationmark.octagon").foregroundStyle(.red).font(.caption)
-                    .textSelection(.enabled)
-            }
-            if let written = proposal.written {
-                Label("Written in the clone; commit them there:", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green).font(.caption)
-                ForEach(written, id: \.self) { Text($0.path).font(.caption.monospaced()).textSelection(.enabled) }
-            }
+            .frame(minHeight: 280, idealHeight: 460)
+            outcome
             HStack {
+                Text(
+                    written.isEmpty
+                        ? "Nothing to write: every container chosen is as smddb has it."
+                        : "Writes \(written.count) container\(written.count == 1 ? "" : "s") to the clone."
+                )
+                .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if proposal.written == nil {
                     Button("Cancel", role: .cancel) { dismiss() }
-                    Button("Propose") { Task { await model.propose() } }.buttonStyle(.borderedProminent)
+                    Button("Propose") { Task { await model.propose() } }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(written.isEmpty)
                 } else {
                     Button("Done") { dismiss() }.buttonStyle(.borderedProminent)
                 }
             }
         }
         .padding()
-        .frame(minWidth: 560, minHeight: 420)
+        .frame(minWidth: 820, idealWidth: 960, minHeight: 460)
+    }
+
+    private var selection: Binding<ContainerID?> {
+        Binding(
+            get: { proposal.selected },
+            set: { if let id = $0 { model.proposing?.selected = id } }
+        )
+    }
+
+    private var chosen: Binding<Set<ContainerID>> {
+        Binding(
+            get: { model.proposing?.chosen ?? [] },
+            set: { model.proposing?.chosen = $0 }
+        )
+    }
+
+    /// The selected container's difference from smddb's record, and what of it is left out.
+    private func detail(_ node: AdminConsole.ExportPlan.Node, written: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(caption(node, written: written))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            DifferenceView(lines: node.difference)
+            if !node.leftOut.isEmpty {
+                GroupBox("Left out, as a provider's work rather than smddb's") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(node.leftOut, id: \.self) { attribution in
+                            Text("\(attribution.subject.rawValue), attributed to \(attribution.provider.title)")
+                                .font(.caption)
+                        }
+                        Text("Each takes smddb's own value instead, or none.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func caption(_ node: AdminConsole.ExportPlan.Node, written: Bool) -> String {
+        let title = node.container.displayTitle
+        switch node.standing {
+        case .absent:
+            let namer = node.namedBy.flatMap { proposal.plan.node($0)?.container.displayTitle }
+            return written
+                ? "smddb has no record of \(title): every line is new. It goes with what names it, as smddb refuses a container naming one it lacks."
+                : "smddb has no record of \(title): every line is new. It is proposed only with \(namer ?? "the container naming it")."
+        case .differs:
+            return
+                "How \(proposal.plan.library)'s sidecar of \(title) differs from smddb's record. Only its own fields are offered; its presentations, children's paths and rules stay the library's."
+        case .matches:
+            return "smddb has \(title) as the library does: nothing to propose."
+        }
+    }
+
+    @ViewBuilder
+    private var outcome: some View {
+        if !proposal.plan.unavailable.isEmpty {
+            Label(
+                "It names \(proposal.plan.unavailable.map(\.value).joined(separator: ", ")), which neither smddb nor this library has, so smddb would refuse it.",
+                systemImage: "exclamationmark.triangle"
+            )
+            .foregroundStyle(.orange).font(.caption)
+        }
+        if let refusal = proposal.refusal {
+            Label(refusal, systemImage: "exclamationmark.octagon").foregroundStyle(.red).font(.caption)
+                .textSelection(.enabled)
+        }
+        if let written = proposal.written {
+            Label("Written in the clone; commit them there:", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green).font(.caption)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(written, id: \.self) { Text($0.path).font(.caption.monospaced()).textSelection(.enabled) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 120)
+        }
+    }
+}
+
+/// One container of a proposal's tree, and those beneath it once disclosed: the first level open,
+/// deeper ones closed, as the import's tree opens. Its box says whether it is written: the
+/// operator's to tick where it differs from smddb's record; ticked for them where smddb lacks it and
+/// what names it is written; and empty where smddb has it as the library does.
+private struct ProposedTreeNode: View {
+    let plan: AdminConsole.ExportPlan
+    let node: AdminConsole.ExportPlan.Node
+    let written: Set<ContainerID>
+    @Binding var chosen: Set<ContainerID>
+    let depth: Int
+    @State private var expanded: Bool?
+
+    var body: some View {
+        let children = plan.children(of: node.id)
+        if children.isEmpty {
+            row
+        } else {
+            DisclosureGroup(isExpanded: Binding(get: { expanded ?? (depth == 0) }, set: { expanded = $0 })) {
+                ForEach(children) { child in
+                    ProposedTreeNode(plan: plan, node: child, written: written, chosen: $chosen, depth: depth + 1)
+                }
+            } label: {
+                row
+            }
+        }
+    }
+
+    private var row: some View {
+        HStack(spacing: 6) {
+            box
+            Text(node.container.displayTitle).lineLimit(1)
+            Spacer()
+            status
+        }
+        .tag(node.id)
+    }
+
+    @ViewBuilder
+    private var box: some View {
+        switch node.standing {
+        case .differs:
+            Toggle(
+                "Propose",
+                isOn: Binding(
+                    get: { chosen.contains(node.id) },
+                    set: { if $0 { chosen.insert(node.id) } else { chosen.remove(node.id) } }
+                )
+            )
+            .labelsHidden()
+            .help("Propose \(node.container.displayTitle)'s difference from smddb's record")
+        case .absent:
+            Toggle("Propose", isOn: .constant(written.contains(node.id)))
+                .labelsHidden()
+                .disabled(true)
+                .help("smddb lacks it, so it goes with whatever names it, and with nothing else")
+        case .matches:
+            Toggle("Propose", isOn: .constant(false))
+                .labelsHidden()
+                .disabled(true)
+                .help("smddb has it as the library does")
+        }
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        switch node.standing {
+        case .absent:
+            Text("New").font(.caption).foregroundStyle(written.contains(node.id) ? .green : .secondary)
+        case .differs:
+            Text("Differs").font(.caption).foregroundStyle(.orange)
+        case .matches:
+            Image(systemName: "checkmark.seal").font(.caption).foregroundStyle(.secondary)
+                .help("As smddb has it")
+        }
     }
 }
 #endif

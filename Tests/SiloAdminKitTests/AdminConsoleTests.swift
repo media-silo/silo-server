@@ -2590,10 +2590,11 @@ extension AdminConsoleTests {
         let (console, home) = try await Self.smddbConsole(held)
 
         let correction = try await console.planExport(corrected.id.value, in: "tv", of: home, to: database)
-        #expect(correction.record == alien)
-        #expect(correction.difference.filter { $0.kind != .same }.allSatisfy { $0.text.contains("year") })
-        #expect(correction.offered.isEmpty && correction.unavailable.isEmpty)
-        let written = try await console.export(correction, choosing: [], to: database)
+        #expect(correction.root.record == alien)
+        #expect(correction.root.difference.filter { $0.kind != .same }.allSatisfy { $0.text.contains("year") })
+        #expect(correction.nodes.count == 1 && correction.unavailable.isEmpty)
+        #expect(correction.differing == [corrected.id])
+        let written = try await console.export(correction, choosing: correction.differing, to: database)
         let file = try #require(try database.url(of: corrected.id))
         #expect(written == .written([file]))
         #expect(file.deletingLastPathComponent().lastPathComponent == "Alien [\(corrected.id)]", "in the clone's tree")
@@ -2603,12 +2604,128 @@ extension AdminConsoleTests {
         // A series smddb lacks offers the season it names, which smddb lacks too, and names the ref's
         // container neither has as the reason it would be refused.
         let series = try await console.planExport(nowhere.id.value, in: "tv", of: home, to: database)
-        #expect(series.record == nil)
-        #expect(series.offered.map(\.id) == [Self.season13.id])
+        #expect(series.root.record == nil)
+        #expect(series.nodes.map(\.id) == [nowhere.id, Self.season13.id])
+        #expect(series.written(choosing: []) == [nowhere.id, Self.season13.id], "both, as smddb has neither")
         #expect(series.unavailable == [ContainerID("00000000000000ee")!])
         await #expect(throws: ContributionError.self) {
-            try await console.export(series, choosing: [Self.season13.id], to: database)
+            try await console.export(series, choosing: [], to: database)
         }
+    }
+
+    /// A proposal's plan is the tree its container leads to, each node beside smddb's record of it: a
+    /// season smddb lacks is written with the series naming it, and its episode with it; a season
+    /// smddb holds otherwise is the operator's choice, and the episode it names that smddb lacks goes
+    /// only with it; a season as smddb has it writes nothing.
+    @Test func aProposalIsATreeOfWhatSmddbHoldsAndLacks() async throws {
+        let (database, folder) = Self.clone()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func episode(_ id: String, _ title: String) -> Container {
+            Container(id: ContainerID(id)!, type: .episode, title: Title(title)!)
+        }
+        func season(_ id: String, _ title: String, holding episodes: [Container]) -> Container {
+            var season = Container(id: ContainerID(id)!, type: .season, title: Title(title)!)
+            season.sequences = [
+                Sequence(
+                    id: "episodes",
+                    items: episodes.map {
+                        .child(Entry.Child(id: ItemID(Slug.make(from: $0.title.rawValue))!, container: $0.id))
+                    }
+                )
+            ]
+            return season
+        }
+        let terror = episode("00000000000000e1", "Terror")
+        let robot = episode("00000000000000e2", "Robot")
+        let ark = episode("00000000000000e3", "Ark")
+        let new = season("00000000000000a1", "Season 13", holding: [terror])
+        let recorded = season("00000000000000a2", "Season 12", holding: [ark])
+        let changed = season("00000000000000a2", "Season 12", holding: [ark, robot])
+        let same = season("00000000000000a3", "Season 11", holding: [])
+        var series = Container(id: ContainerID("00000000000000a0")!, type: .series, title: Title("Doctor Who")!)
+        series.sequences = [
+            Sequence(
+                id: "seasons",
+                items: [new, changed, same].map {
+                    .child(Entry.Child(id: ItemID(Slug.make(from: $0.title.rawValue))!, container: $0.id))
+                }
+            )
+        ]
+        var recordedSeries = series
+        recordedSeries.sequences[0].items.removeFirst()
+        for container in [recordedSeries, recorded, ark, same] { try await database.save(container) }
+        let (console, home) = try await Self.smddbConsole(
+            HeldLibrary([series, new, terror, changed, robot, ark, same])
+        )
+
+        let plan = try await console.planExport(series.id.value, in: "tv", of: home, to: database)
+        #expect(plan.nodes.map(\.id) == [series.id, new.id, changed.id, same.id, terror.id, ark.id, robot.id])
+        #expect(plan.children(of: series.id).map(\.id) == [new.id, changed.id, same.id])
+        #expect(plan.children(of: changed.id).map(\.id) == [ark.id, robot.id])
+        #expect(plan.node(same.id)?.standing == .matches)
+        #expect(plan.node(ark.id)?.standing == .matches)
+        #expect(plan.differing == [series.id, changed.id])
+
+        #expect(plan.written(choosing: [series.id]) == [series.id, new.id, terror.id])
+        #expect(plan.written(choosing: [changed.id]) == [changed.id, robot.id], "the new season waits on the series")
+        #expect(plan.written(choosing: []).isEmpty)
+        _ = try await console.export(plan, choosing: plan.differing, to: database)
+        #expect(try await database.container(robot.id) == robot)
+        #expect(try await database.container(changed.id) == changed)
+    }
+
+    /// A container smddb holds that the plan reaches only through a ref is a node, and its tree is not
+    /// read; one reached through a ref before its holder is found moves beneath its holder, and its
+    /// tree is read.
+    @Test func aProposalFollowsAHeldContainersTreeOnlyFromItsHolder() async throws {
+        let (database, folder) = Self.clone()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func holding(_ container: Container, _ children: [Container]) -> Container {
+            var container = container
+            container.sequences = [
+                Sequence(
+                    id: "main",
+                    items: children.map {
+                        .child(Entry.Child(id: ItemID(Slug.make(from: $0.title.rawValue))!, container: $0.id))
+                    }
+                )
+            ]
+            return container
+        }
+        func ref(_ container: Container) -> Entry {
+            .ref(EntryRef(container: container.id, item: ItemID("feature")!))
+        }
+        let clip = Container(id: ContainerID("00000000000000c2")!, type: .episode, title: Title("Clip")!)
+        let elsewhere = holding(
+            Container(id: ContainerID("00000000000000c1")!, type: .movie, title: Title("Elsewhere")!),
+            [clip]
+        )
+        let part = Container(id: ContainerID("00000000000000b3")!, type: .episode, title: Title("Part")!)
+        let episode = holding(
+            Container(id: ContainerID("00000000000000b2")!, type: .episode, title: Title("Episode")!),
+            [part]
+        )
+        let held = holding(
+            Container(id: ContainerID("00000000000000b1")!, type: .season, title: Title("Held")!),
+            [episode]
+        )
+        var new = Container(id: ContainerID("00000000000000b0")!, type: .season, title: Title("New")!)
+        new.extras = [ref(episode), ref(elsewhere)]
+        let series = holding(
+            Container(id: ContainerID("00000000000000ba")!, type: .series, title: Title("Series")!),
+            [new, held]
+        )
+        for container in [held, episode, part, elsewhere, clip] { try await database.save(container) }
+        let (console, home) = try await Self.smddbConsole(
+            HeldLibrary([series, new, held, episode, part, elsewhere, clip])
+        )
+
+        let plan = try await console.planExport(series.id.value, in: "tv", of: home, to: database)
+        #expect(plan.node(episode.id)?.namedBy == held.id, "beneath its holder, though the new season named it first")
+        #expect(plan.node(part.id)?.namedBy == episode.id, "its tree read once its holder is found")
+        #expect(plan.node(elsewhere.id)?.namedBy == new.id)
+        #expect(plan.node(clip.id) == nil, "reached through a ref alone, so its tree is not read")
+        #expect(plan.written(choosing: plan.differing) == [series.id, new.id])
     }
 
     /// What the silo refuses, and what cannot be asked of it, comes back in its words: an id smddb does
@@ -3472,8 +3589,8 @@ extension AdminConsoleTests {
         let (console, home) = try await Self.smddbConsole(held)
 
         let plan = try await console.planExport(alien.id.value, in: "tv", of: home, to: database)
-        #expect(plan.leftOut == [alien.id: [attribution]])
-        #expect(plan.container.outline == nil)
+        #expect(plan.root.leftOut == [attribution])
+        #expect(plan.root.container.outline == nil)
         _ = try await console.export(plan, choosing: [], to: database)
         #expect(try await database.container(alien.id)?.outline == nil, "the clone's file has no outline")
 
@@ -3481,9 +3598,9 @@ extension AdminConsoleTests {
         record.outline = "smddb's own words"
         try await database.save(record)
         let over = try await console.planExport(alien.id.value, in: "tv", of: home, to: database)
-        #expect(over.container.outline == "smddb's own words")
+        #expect(over.root.container.outline == "smddb's own words")
         #expect(
-            !over.difference.contains { $0.kind != .same && $0.text.contains("outline") },
+            !over.root.difference.contains { $0.kind != .same && $0.text.contains("outline") },
             "no change to the outline"
         )
     }

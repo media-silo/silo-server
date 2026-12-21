@@ -384,33 +384,92 @@ extension AdminConsole {
 
     // MARK: Export
 
-    /// What proposing a library's container to smddb would offer: the container as the library's
-    /// sidecar says it, smddb's record of the same id if it has one, the containers it names — as
-    /// children beneath it, or through a ref — that smddb does not have and the library holds, which
-    /// go with it, and those neither has, which would refuse it.
+    /// What proposing a library's container to smddb would offer: the container and every container of
+    /// the library's that its tree leads to, each as the library's sidecar says it beside smddb's record
+    /// of the same id, if it has one; and the containers they name that neither has, which would refuse it.
+    ///
+    /// Which nodes are written follows from how each stands. One that differs from smddb's record is
+    /// the operator's choice; one that matches has nothing to write; and one smddb lacks is written
+    /// when what smddb would hold after the contribution names it, since smddb refuses a container
+    /// naming one it lacks. The container proposed is written whenever smddb lacks it.
     public struct ExportPlan: Hashable, Sendable {
         public var library: String
-        /// The container as it will be contributed: its attributed fields smddb's, or none.
-        public var container: Container
-        public var record: Container?
-        public var offered: [Container]
+        /// The container proposed first, then each container it leads to after the node that first
+        /// names it: those held down its tree, and those any node names through a ref. A container
+        /// smddb holds reached only through a ref is a node, and the tree is not followed beneath it.
+        public var nodes: [Node]
         public var unavailable: [ContainerID]
-        /// The fields each contributed container's sidecar attributes to a provider whose content is not
-        /// CC0, which the contribution leaves out: such a provider's contributors' writing is not
-        /// smddb's to hold.
-        public var leftOut: [ContainerID: [Attribution]] = [:]
 
-        /// The document's difference from smddb's record, line by line; every line added when smddb has none.
-        public var difference: [LineDifference.Line] {
-            LineDifference.lines(
-                from: record.map { String(decoding: ContainerFile.data(for: $0), as: UTF8.self) } ?? "",
-                to: String(decoding: ContainerFile.data(for: container), as: UTF8.self)
-            )
+        /// One container of the plan.
+        public struct Node: Hashable, Sendable, Identifiable {
+            /// The container as it would be contributed: its attributed fields smddb's, or none.
+            public var container: Container
+            public var record: Container?
+            /// The node it sits beneath in the plan's tree: the one holding it as a child, or else the
+            /// first to name it. None for the container proposed.
+            public var namedBy: ContainerID?
+            /// The fields its sidecar attributes to a provider whose content is not CC0, which the
+            /// contribution leaves out: such a provider's contributors' writing is not smddb's to hold.
+            public var leftOut: [Attribution]
+
+            public var id: ContainerID { container.id }
+
+            public var standing: Standing {
+                guard let record else { return .absent }
+                return record == container ? .matches : .differs(record)
+            }
+
+            /// The document's difference from smddb's record, line by line; every line added when smddb has none.
+            public var difference: [LineDifference.Line] {
+                LineDifference.lines(
+                    from: record.map { String(decoding: ContainerFile.data(for: $0), as: UTF8.self) } ?? "",
+                    to: String(decoding: ContainerFile.data(for: container), as: UTF8.self)
+                )
+            }
+        }
+
+        /// The container proposed.
+        public var root: Node { nodes[0] }
+
+        public func node(_ id: ContainerID) -> Node? { nodes.first { $0.id == id } }
+
+        /// The nodes beneath one in the plan's tree, in the order they were found.
+        public func children(of id: ContainerID) -> [Node] { nodes.filter { $0.namedBy == id } }
+
+        /// The nodes that differ from smddb's record: the ones the operator chooses among.
+        public var differing: Set<ContainerID> {
+            Set(nodes.filter { if case .differs = $0.standing { true } else { false } }.map(\.id))
+        }
+
+        /// The nodes a contribution choosing these of the differing ones writes: those chosen, the
+        /// container proposed when smddb lacks it, and each node smddb lacks that a node smddb would
+        /// then hold names, as it would hold it.
+        public func written(choosing chosen: Set<ContainerID>) -> Set<ContainerID> {
+            var written: Set<ContainerID> = []
+            for node in nodes {
+                switch node.standing {
+                case .differs where chosen.contains(node.id): written.insert(node.id)
+                case .absent where node.namedBy == nil: written.insert(node.id)
+                default: break
+                }
+            }
+            var grew = true
+            while grew {
+                let named = Set(
+                    nodes.flatMap { node in
+                        (written.contains(node.id) ? node.container : node.record)?.namedContainerIDs ?? []
+                    }
+                )
+                let more = nodes.filter { $0.record == nil && named.contains($0.id) && !written.contains($0.id) }
+                written.formUnion(more.map(\.id))
+                grew = !more.isEmpty
+            }
+            return written
         }
     }
 
     /// Works out the export of a library's container to smddb, reading the library's sidecars of the
-    /// containers it names that smddb does not have, and theirs in turn.
+    /// containers down its tree, and of those any of them names that smddb lacks, and theirs in turn.
     public func planExport(
         _ id: String,
         in library: String,
@@ -421,32 +480,58 @@ extension AdminConsole {
         let sidecar = try SidecarFile.sidecar(from: opened.sidecar)
         let record = try await database.container(sidecar.container.id)
         let (container, left) = Self.contributable(sidecar, record: record)
-        var leftOut: [ContainerID: [Attribution]] = left.isEmpty ? [:] : [container.id: left]
-        var offered: [Container] = []
+        var nodes = [ExportPlan.Node(container: container, record: record, namedBy: nil, leftOut: left)]
         var unavailable: [ContainerID] = []
-        var seen: Set<ContainerID> = [container.id]
-        var queue = container.namedContainerIDs
+        var index: [ContainerID: Int] = [container.id: 0]
+        /// Containers named that the library does not have: unavailable when smddb lacks them too.
+        var missing: Set<ContainerID> = []
+        /// Held containers reached through a ref alone, whose tree is not followed unless one holds them.
+        var reachedByRef: Set<ContainerID> = []
+
+        /// A container a node leads to, and whether the node holds it as a child.
+        struct Named {
+            var id: ContainerID
+            var namer: ContainerID
+            var child: Bool
+        }
+        func following(_ node: ExportPlan.Node) -> [Named] {
+            let children = Set(node.container.childContainerIDs)
+            return node.container.namedContainerIDs.map { Named(id: $0, namer: node.id, child: children.contains($0)) }
+        }
+
+        var queue = following(nodes[0])
         while !queue.isEmpty {
             let next = queue.removeFirst()
-            guard seen.insert(next).inserted, try await database.container(next) == nil else { continue }
+            guard !missing.contains(next.id) else { continue }
+            if let position = index[next.id] {
+                // Held after all, where it was first reached through a ref: it moves beneath its holder,
+                // and its tree is followed.
+                if next.child, reachedByRef.remove(next.id) != nil {
+                    nodes[position].namedBy = next.namer
+                    queue += following(nodes[position])
+                }
+                continue
+            }
+            let record = try await database.container(next.id)
+            let bytes: Data
             do {
-                let bytes = try await withOperator(silo) { try await $0.sidecar(of: next.value, in: library) }
-                let (named, left) = Self.contributable(try SidecarFile.sidecar(from: bytes), record: nil)
-                if !left.isEmpty { leftOut[named.id] = left }
-                offered.append(named)
-                queue += named.namedContainerIDs
+                bytes = try await withOperator(silo) { try await $0.sidecar(of: next.id.value, in: library) }
             } catch SiloClientError.status(404, _) {
-                unavailable.append(next)
+                missing.insert(next.id)
+                if record == nil { unavailable.append(next.id) }
+                continue
+            }
+            let (named, left) = Self.contributable(try SidecarFile.sidecar(from: bytes), record: record)
+            let node = ExportPlan.Node(container: named, record: record, namedBy: next.namer, leftOut: left)
+            index[next.id] = nodes.count
+            nodes.append(node)
+            if next.child || record == nil {
+                queue += following(node)
+            } else {
+                reachedByRef.insert(next.id)
             }
         }
-        return ExportPlan(
-            library: library,
-            container: container,
-            record: record,
-            offered: offered,
-            unavailable: unavailable,
-            leftOut: leftOut
-        )
+        return ExportPlan(library: library, nodes: nodes, unavailable: unavailable)
     }
 
     /// A sidecar's container as smddb may take it: each field the sidecar attributes to a provider whose
@@ -472,13 +557,14 @@ extension AdminConsole {
         return (container, left)
     }
 
-    /// Contributes the plan's container to smddb, with the offered containers chosen. smddb refuses it
-    /// whole when it names a container neither it nor the contribution holds.
+    /// Contributes to smddb what the plan writes choosing these of its differing nodes. smddb refuses
+    /// it whole when it names a container neither it nor the contribution holds.
     public nonisolated func export(
         _ plan: ExportPlan,
         choosing chosen: Set<ContainerID>,
         to database: any ContainerDatabase
     ) async throws -> Contribution {
-        try await database.contribute([plan.container] + plan.offered.filter { chosen.contains($0.id) })
+        let written = plan.written(choosing: chosen)
+        return try await database.contribute(plan.nodes.filter { written.contains($0.id) }.map(\.container))
     }
 }

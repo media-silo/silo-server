@@ -177,7 +177,7 @@ extension ConsoleModel {
         guard let database, let silo = silos.first(where: { $0.id == key.silo }) else { return }
         do {
             let plan = try await console.planExport(key.container, in: key.library, of: silo, to: database)
-            proposing = Proposing(silo: silo, plan: plan, chosen: Set(plan.offered.map(\.id)))
+            proposing = Proposing(silo: silo, plan: plan, chosen: plan.differing, selected: plan.root.id)
         } catch {
             fail(error)
         }
