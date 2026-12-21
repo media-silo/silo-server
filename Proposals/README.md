@@ -116,3 +116,7 @@ deltas in `openspec/changes/`, as that README describes.
   again, laying a library out and adding a library answer 202 with the record of the work, which is
   made in the background and read again until it has ended; a request sent while its work is under way
   is answered with that record and done once, and work under way at a stop is taken up at the start.
+- [Permissions](Permissions.md) — a node asks for what it may do when it registers, `encode` or
+  `ingest`, and the operator's approval grants it; a node granted `ingest` does a producer's work —
+  sources and their copies, bindings, rulesets applied, and jobs made, cancelled, retried and placed —
+  with a token of its own, so a producer on another machine never holds the operator's passkey.
