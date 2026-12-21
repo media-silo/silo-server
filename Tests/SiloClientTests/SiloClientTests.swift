@@ -96,6 +96,20 @@ struct SiloClientTests {
         #expect(authorization == nil, "the route is open: no bearer, even unconfigured")
     }
 
+    /// A summary takes what a later reading of its container says, and is otherwise the container it was.
+    @Test func aSummaryTakesALaterReading() throws {
+        let pilot =
+            #"{"id":"e1","library":"tv","type":"episode","title":"Part 1","displayTitle":"Part 1","outline":"Old.","listed":true,"parent":"s1"}"#
+        var summary = try SiloClient.decoder.decode(SiloClient.ContainerSummary.self, from: Data(pilot.utf8))
+        let reading =
+            #"{"id":"e1","library":"tv","type":"serial","title":"The Pilot","displayTitle":"The Pilot (2022)","year":2022,"typeLabel":"Story","listed":false,"parent":"s1","alternatives":[],"features":[],"sequences":[],"extras":[],"externalRefs":[],"children":[\#(pilot)]}"#
+        summary.take(try SiloClient.decoder.decode(SiloClient.Container.self, from: Data(reading.utf8)))
+        #expect(summary.id == "e1" && summary.library == "tv" && summary.parent == "s1")
+        #expect(summary.title == "The Pilot" && summary.displayTitle == "The Pilot (2022)" && summary.year == 2022)
+        #expect(summary.type == "serial" && summary.typeLabel == "Story" && summary.outline == nil)
+        #expect(!summary.listed && summary.hasChildren == true)
+    }
+
     @Test func theVerifyProbeSendsTheToken() async throws {
         let seen = Mutex<(String, String, String?)?>(nil)
         let client = Self.client(token: "horse-battery") { request in

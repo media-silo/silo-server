@@ -719,9 +719,29 @@ extension ConsoleModel {
     func open(_ key: ContainerKey) async {
         guard let silo = silos.first(where: { $0.id == key.silo }) else { return }
         if let opened = try? await console.open(container: key.container, in: key.library, of: silo) {
-            containers[key] = opened
+            keep(opened, for: key)
             await compareWithSmddb(key)
         }
+    }
+
+    /// Keeps a container's reading, and has the lists that show it, its parent's children and its library's
+    /// top, say what it says, since the tree names each container as its list does.
+    func keep(_ opened: AdminConsole.OpenedContainer, for key: ContainerKey) {
+        containers[key] = opened
+        let container = opened.container.container
+        if let parent = container.parent {
+            let above = ContainerKey(silo: key.silo, library: key.library, container: parent)
+            let index = containers[above]?.container.container.children.firstIndex { $0.id == key.container }
+            if let index { containers[above]?.container.container.children[index].take(container) }
+        } else if let index = containerRoots[key.silo]?[key.library]?.firstIndex(where: { $0.id == key.container }) {
+            containerRoots[key.silo]?[key.library]?[index].take(container)
+        }
+    }
+
+    /// Reads again the containers of a library that have been read already, as a walk's store may have
+    /// edited any of them.
+    func openAgain(in library: String, of silo: AdminConsole.Silo) async {
+        for key in containers.keys where key.silo == silo.id && key.library == library { await open(key) }
     }
 
     /// Chooses a library or a container in the browser, and reads a container chosen.
@@ -892,7 +912,7 @@ extension ConsoleModel {
                 containerChecks[draft.id] = .refused(result)
                 containerReview?.check = .refused(result)
             case .landedFirst(let landed):
-                containers[key] = landed
+                keep(landed, for: key)
                 containerReview?.landed = landed
             }
         } catch {
@@ -920,42 +940,8 @@ extension ConsoleModel {
             refusal = .unreachable
             return
         }
-        containers[ContainerKey(silo: silo.id, library: draft.library, container: draft.container)] = landed
+        keep(landed, for: ContainerKey(silo: silo.id, library: draft.library, container: draft.container))
         rebaseContainerDraft(on: landed, for: silo)
-    }
-
-    /// Puts an image as a kind of a container's artwork, and reads the container again.
-    func putArtwork(_ image: Data, as kind: String, of key: ContainerKey) async {
-        guard let silo = silos.first(where: { $0.id == key.silo }) else { return }
-        await artwork(of: key) {
-            try await self.console.putArtwork(image, as: kind, of: key.container, in: key.library, on: silo)
-        }
-    }
-
-    /// Removes a kind of a container's artwork, and reads the container again.
-    func removeArtwork(_ kind: String, of key: ContainerKey) async {
-        guard let silo = silos.first(where: { $0.id == key.silo }) else { return }
-        await artwork(of: key) {
-            try await self.console.removeArtwork(kind, of: key.container, in: key.library, on: silo)
-        }
-    }
-
-    private func artwork(of key: ContainerKey, _ change: () async throws -> Void) async {
-        do {
-            try await change()
-        } catch let refused as AdminConsole.SettingsRefused {
-            refusal = .settingsRefused(refused.reason)
-        } catch is AdminConsole.NoAccess {
-            refusal = .noAccess
-        } catch {
-            refusal = .unreachable
-        }
-        await open(key)
-    }
-
-    /// Where a kind of a container's artwork is served.
-    func artworkURL(_ kind: String, of key: ContainerKey) -> URL? {
-        silos.first { $0.id == key.silo }.map { console.artworkURL(kind, of: key.container, in: key.library, of: $0) }
     }
 
     /// Forgetting is the engine's purge — passkey off this Mac, registry entry gone — so the

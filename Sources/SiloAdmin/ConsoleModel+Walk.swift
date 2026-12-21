@@ -589,6 +589,7 @@ extension ConsoleModel {
                 guard stored.walk.stored.contains("create:\(root)") else { return }
             }
             await open(ContainerKey(silo: current.silo.id, library: current.walk.library, container: root))
+            await openAgain(in: current.walk.library, of: current.silo)
         } catch {
             let kept = console.reviewWalks.walks(of: current.silo.id).first { $0.id == current.walk.id }
             if walking?.id == current.id, let sending = kept?.sending { walking?.walk.sending = sending }
