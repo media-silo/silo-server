@@ -161,12 +161,14 @@ extension ConsoleModel {
     }
 
     /// A library's container being proposed to smddb: what would be offered, which of the containers
-    /// it names go with it, and, once offered, the files written or why smddb refused it.
+    /// that differ from smddb's record go with it, the one whose difference is shown, and, once
+    /// offered, the files written or why smddb refused it.
     struct Proposing: Identifiable {
         let id = UUID()
         var silo: AdminConsole.Silo
         var plan: AdminConsole.ExportPlan
         var chosen: Set<ContainerID>
+        var selected: ContainerID
         var written: [URL]?
         var refusal: String?
     }
