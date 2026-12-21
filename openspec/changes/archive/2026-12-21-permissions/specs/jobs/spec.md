@@ -18,10 +18,11 @@ nothing more. Both gates, and the node token they accept, are the
 
 #### Scenario: a producer's node places
 - **WHEN** an approved node granted `ingest` and not `encode` makes a job from a resolved recipe,
-  places another that is `encoded`, and claims
-- **THEN** the job is made and the placement taken, and the claim is answered 401
+  cancels it, retries it, asks to place it before it is encoded, and claims
+- **THEN** the job is made, cancelled and offered again, the place is answered 409 as the operator's
+  would be, and the claim is answered 401
 
-Pinned by: `Tests/SiloTests/ServerTests.swift` (`yJobsAreMadeFromRecipesClaimedAndPlacedOverTheAPI`), `Tests/SiloTests/PermissionTests.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`).
+Pinned by: `Tests/SiloTests/ServerTests.swift` (`yJobsAreMadeFromRecipesClaimedAndPlacedOverTheAPI`), `Tests/SiloTests/ServerTests+Permissions.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`).
 
 ### Requirement: A job is made from a resolved recipe whose sources can be had
 `POST /v1/jobs` with a recipe's id, behind the ingest gate, SHALL commit the recipe, make the job
@@ -67,4 +68,4 @@ SHALL be answered with it. A job SHALL NOT be made any other way.
 - **WHEN** an approved node granted `ingest` asks for a trial job from a resolved recipe
 - **THEN** the answer is 403, no job is made, and the recipe stays resolved
 
-Pinned by: `Tests/SiloTests/JobTests.swift` (`aJobIsMadeOnlyFromAResolvedRecipeWhoseSourcesCanBeHad`), `Tests/SiloTests/ServerTests.swift` (`yJobsAreMadeFromRecipesClaimedAndPlacedOverTheAPI`). `Tests/SiloTests/JobTests.swift` (`aTrialIsKeptApartFromTheLibraryAndNeverPlaced`), `Tests/SiloTests/ServerTests.swift` (`yTrialsAreListedServedAndDeletedOverTheAPI`), for a trial. `Tests/SiloTests/RepeatTests.swift` (`aJobMadeAgainIsTheJobAsItStands`, `oneJobAskedForTwiceAtOnceIsMadeOnce`), for a request for a committed recipe's job. `Tests/SiloTests/PermissionTests.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`), for a node.
+Pinned by: `Tests/SiloTests/JobTests.swift` (`aJobIsMadeOnlyFromAResolvedRecipeWhoseSourcesCanBeHad`), `Tests/SiloTests/ServerTests.swift` (`yJobsAreMadeFromRecipesClaimedAndPlacedOverTheAPI`). `Tests/SiloTests/JobTests.swift` (`aTrialIsKeptApartFromTheLibraryAndNeverPlaced`), `Tests/SiloTests/ServerTests.swift` (`yTrialsAreListedServedAndDeletedOverTheAPI`), for a trial. `Tests/SiloTests/RepeatTests.swift` (`aJobMadeAgainIsTheJobAsItStands`, `oneJobAskedForTwiceAtOnceIsMadeOnce`), for a request for a committed recipe's job. `Tests/SiloTests/ServerTests+Permissions.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`), for a node.

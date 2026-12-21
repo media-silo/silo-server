@@ -66,18 +66,25 @@ the answer reflects a node that has gone silent.
 Pinned by: `Tests/SiloTests/ServerTests.swift` (`yJobsAreMadeFromRecipesClaimedAndPlacedOverTheAPI`).
 
 ### Requirement: Each job route sits behind the gate its audience holds
-The two read routes SHALL ask no token. The routes the operator's side speaks — make, cancel, retry
-and place — SHALL be behind the operator's configured bearer token, and a silo with no token
-configured SHALL refuse them all. The four a node speaks — claim, progress, complete and fail — SHALL
-be behind the node gate, which the operator's token also passes, so the embedded node and the
-operator's own tooling need nothing more. The node gate and the node token it accepts are the
+The two read routes SHALL ask no token. The routes a producer speaks — make, cancel, retry and place —
+SHALL be behind the ingest gate, which the operator's token passes, and so does the token of an
+approved node granted `ingest`; a silo with no operator credential and no such node SHALL refuse them
+all. The four a node speaks — claim, progress, complete and fail — SHALL be behind the node gate,
+which the operator's token also passes, so the embedded node and the operator's own tooling need
+nothing more. Both gates, and the node token they accept, are the
 [node-discovery](../node-discovery/spec.md) capability's.
 
 #### Scenario: the operator's token passes the node gate
 - **WHEN** a client claims with `Authorization: Bearer <operator token>`
 - **THEN** the claim is answered 200, as the embedded node's would be
 
-Pinned by: `Tests/SiloTests/ServerTests.swift` (`yJobsAreMadeFromRecipesClaimedAndPlacedOverTheAPI`).
+#### Scenario: a producer's node places
+- **WHEN** an approved node granted `ingest` and not `encode` makes a job from a resolved recipe,
+  cancels it, retries it, asks to place it before it is encoded, and claims
+- **THEN** the job is made, cancelled and offered again, the place is answered 409 as the operator's
+  would be, and the claim is answered 401
+
+Pinned by: `Tests/SiloTests/ServerTests.swift` (`yJobsAreMadeFromRecipesClaimedAndPlacedOverTheAPI`), `Tests/SiloTests/ServerTests+Permissions.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`).
 
 ### Requirement: A claim leases the first pending job the node's ffmpeg can do
 `POST /v1/jobs/claim` with the claiming node's id and its capabilities SHALL answer 200 with the
@@ -319,9 +326,10 @@ segments, and where a requirement speaks of a job's source it means each of them
 Pinned by: `Tests/SiloTests/JobTests.swift` (`aJobGoesFromResolvedToPlaced`), `Tests/SiloClientTests/SiloClientTests.swift` (`aJobIsMadeFromARecipeAndAClaimCarriesItsSegments`, for the record over the wire). `Tests/SiloTests/JobTests.swift` (`aTrialIsKeptApartFromTheLibraryAndNeverPlaced`, for a trial's record).
 
 ### Requirement: A job is made from a resolved recipe whose sources can be had
-`POST /v1/jobs` with a recipe's id, behind the operator's token, SHALL commit the recipe, make the job
+`POST /v1/jobs` with a recipe's id, behind the ingest gate, SHALL commit the recipe, make the job
 `pending` with the recipe's encoders sorted as its requirements, and answer 201 with it; with
-`trial`, the job SHALL be a trial job. It SHALL be
+`trial`, the job SHALL be a trial job, which only the operator's token SHALL make: a node's token asking
+for one SHALL be 403, and make nothing. It SHALL be
 404 for a recipe the silo does not have; and 409 naming the source when a source of the recipe's
 binding has no copy, since no node could fetch it. One recipe SHALL be run by one job: a request for a
 committed recipe whose job the silo holds, trial or not as the request asks, SHALL be answered 200 with
@@ -357,7 +365,11 @@ SHALL be answered with it. A job SHALL NOT be made any other way.
   recipe
 - **THEN** the answer is 409 saying the recipe's job is gone, and no job is made
 
-Pinned by: `Tests/SiloTests/JobTests.swift` (`aJobIsMadeOnlyFromAResolvedRecipeWhoseSourcesCanBeHad`), `Tests/SiloTests/ServerTests.swift` (`yJobsAreMadeFromRecipesClaimedAndPlacedOverTheAPI`). `Tests/SiloTests/JobTests.swift` (`aTrialIsKeptApartFromTheLibraryAndNeverPlaced`), `Tests/SiloTests/ServerTests.swift` (`yTrialsAreListedServedAndDeletedOverTheAPI`), for a trial. `Tests/SiloTests/RepeatTests.swift` (`aJobMadeAgainIsTheJobAsItStands`, `oneJobAskedForTwiceAtOnceIsMadeOnce`), for a request for a committed recipe's job.
+#### Scenario: a trial asked for by a node
+- **WHEN** an approved node granted `ingest` asks for a trial job from a resolved recipe
+- **THEN** the answer is 403, no job is made, and the recipe stays resolved
+
+Pinned by: `Tests/SiloTests/JobTests.swift` (`aJobIsMadeOnlyFromAResolvedRecipeWhoseSourcesCanBeHad`), `Tests/SiloTests/ServerTests.swift` (`yJobsAreMadeFromRecipesClaimedAndPlacedOverTheAPI`). `Tests/SiloTests/JobTests.swift` (`aTrialIsKeptApartFromTheLibraryAndNeverPlaced`), `Tests/SiloTests/ServerTests.swift` (`yTrialsAreListedServedAndDeletedOverTheAPI`), for a trial. `Tests/SiloTests/RepeatTests.swift` (`aJobMadeAgainIsTheJobAsItStands`, `oneJobAskedForTwiceAtOnceIsMadeOnce`), for a request for a committed recipe's job. `Tests/SiloTests/ServerTests+Permissions.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`), for a node.
 
 ### Requirement: Placement writes a binding's rules before the presentation names them
 Placing a job's output SHALL, when the job's binding has rules kept in the silo's state, write every

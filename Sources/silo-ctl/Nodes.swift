@@ -82,6 +82,11 @@ struct Nodes: AsyncParsableCommand {
         ]
         if let cores = node.cores { parts.append("\(cores) cores") }
         parts.append("\(node.capabilities.count) encoders")
+        parts.append(
+            "granted \(node.granted.isEmpty ? "nothing" : node.granted.map(\.rawValue).joined(separator: ","))"
+        )
+        let asked = node.requested.filter { !node.granted.contains($0) }
+        if !asked.isEmpty { parts.append("asks \(asked.map(\.rawValue).joined(separator: ","))") }
         if let seen = node.lastSeenAt { parts.append("seen \(seen.formatted(date: .abbreviated, time: .shortened))") }
         return parts.joined(separator: "  ")
     }

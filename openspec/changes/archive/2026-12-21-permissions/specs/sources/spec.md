@@ -49,4 +49,4 @@ SHALL act on any copy.
 - **THEN** the first answer is 200 and the source has the node's copy; the second and third are 403,
   and the other node's copy stays
 
-Pinned by: `Tests/SiloStoreTests/SourceStoreTests.swift` (`aNodeHoldsAFileOnceAndTheLastCopyCanGo`), `Tests/SiloTests/ServerTests.swift` (`sourcesAreRegisteredOnceAndTheirCopiesKept`), `Tests/SiloTests/PermissionTests.swift` (`aNodeActsOnlyOnTheCopiesItHolds`).
+Pinned by: `Tests/SiloStoreTests/SourceStoreTests.swift` (`aNodeHoldsAFileOnceAndTheLastCopyCanGo`), `Tests/SiloTests/ServerTests.swift` (`sourcesAreRegisteredOnceAndTheirCopiesKept`), `Tests/SiloTests/ServerTests+Permissions.swift` (`aNodeActsOnlyOnTheCopiesItHolds`).

@@ -5,6 +5,7 @@ import BasicContainers
 import Foundation
 import HTTPAPIs
 import HTTPTypes
+import SiloKit
 import SiloStore
 import Wire
 import WireMVC
@@ -29,9 +30,33 @@ package struct OperatorToken: Sendable {
     }
 }
 
+/// Who a request behind the ingest gate came from, as the gate found it. The gate binds it for the
+/// operation it lets through, which is how an operation limits a node to what is its own — the copies
+/// it holds — without a parameter OpenAPI would have to declare.
+package enum Bearer: Sendable, Equatable {
+    case `operator`
+    case node(String)
+
+    @TaskLocal package static var current: Bearer?
+
+    /// Whether this bearer may act on what `node` holds: the operator on anything, a node on its own.
+    package func mayActFor(node holder: String) -> Bool {
+        switch self {
+        case .operator: true
+        case .node(let id): id == holder
+        }
+    }
+}
+
+/// Refused because a node's token asked to act on what is not its own. Answered 403.
+package struct NotYours: Error, CustomStringConvertible {
+    package var description: String
+}
+
 package enum RouteMiddleware {
     package static let requireOperator = FactoryKey()
     package static let requireNode = FactoryKey()
+    package static let requireIngest = FactoryKey()
     package static let confirmSetup = FactoryKey()
     package static let verifyAccess = FactoryKey()
 }
@@ -79,8 +104,8 @@ where Reader.ReadElement == UInt8, Reader.FinalElement == HTTPFields?, Sender.Wr
     }
 }
 
-/// Answers 401 for a request without an approved node's token or the operator's. Seeing a node's
-/// token is its heartbeat. The node named in a request body is trusted to be the token's; on a
+/// Answers 401 for a request without the operator's token or that of an approved node granted
+/// `encode`. Seeing a node's token is its heartbeat. The node named in a request body is trusted to be the token's; on a
 /// household network that is enough, and the operator's token is what the embedded node and the
 /// operator's own tooling use.
 @Factory(RouteMiddleware.requireNode)
@@ -104,7 +129,7 @@ where Reader.ReadElement == UInt8, Reader.FinalElement == HTTPFields?, Sender.Wr
         let header = input.peekedRequest.headerFields[.authorization]
         var authorised = token.accepts(header)
         if !authorised, let header, header.hasPrefix("Bearer ") {
-            authorised = nodes.authenticate(bearer: String(header.dropFirst("Bearer ".count))) != nil
+            authorised = nodes.authenticate(bearer: String(header.dropFirst("Bearer ".count)), for: .encode) != nil
         }
         guard input.isPending, !authorised else { return try await next(input) }
         return try await next(
@@ -112,6 +137,55 @@ where Reader.ReadElement == UInt8, Reader.FinalElement == HTTPFields?, Sender.Wr
                 try await sender.sendAndFinish(HTTPResponse(status: .unauthorized))
             }
         )
+    }
+}
+
+/// Answers 401 for a request without the operator's token or that of an approved node granted
+/// `ingest`: the producer's routes. The bearer it admits is bound to `Bearer.current` for the
+/// operation, so a node is held to the copies it holds.
+@Factory(RouteMiddleware.requireIngest)
+@MiddlewareFactory
+package struct RequireIngest<
+    Ctx: HTTPServerCapability.RequestContext & ~Copyable,
+    Reader: AsyncReader & ~Copyable,
+    Sender: HTTPResponseSender & ~Copyable
+>: Middleware
+where Reader.ReadElement == UInt8, Reader.FinalElement == HTTPFields?, Sender.Writer: ~Copyable {
+    @Inject let token: OperatorToken
+    @Inject let nodes: NodeService
+
+    package typealias Input = RequestResponseMiddlewareBox<Ctx, Reader, Sender>
+    package typealias NextInput = Input
+
+    package func intercept<Return: ~Copyable>(
+        input: consuming Input,
+        next: (consuming NextInput) async throws -> Return
+    ) async throws -> Return {
+        guard input.isPending else { return try await next(input) }
+        let header = input.peekedRequest.headerFields[.authorization]
+        let bearer: Bearer?
+        if token.accepts(header) {
+            bearer = .operator
+        } else if let header, header.hasPrefix("Bearer "),
+            let node = nodes.authenticate(bearer: String(header.dropFirst("Bearer ".count)), for: .ingest)
+        {
+            bearer = .node(node.id)
+        } else {
+            bearer = nil
+        }
+        guard let bearer else {
+            return try await next(
+                input.responding { sender in
+                    try await sender.sendAndFinish(HTTPResponse(status: .unauthorized))
+                }
+            )
+        }
+        // `withValue` returns only a copyable result and its closure cannot consume a captured box,
+        // so the box goes in and the response comes out through optionals the closure takes from.
+        var held: Input? = consume input
+        var response: Return?
+        try await Bearer.$current.withValue(bearer) { response = try await next(held.take()!) }
+        return response.take()!
     }
 }
 

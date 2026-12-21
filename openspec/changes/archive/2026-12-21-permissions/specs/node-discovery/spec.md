@@ -6,8 +6,8 @@
 ### Requirement: A node asks for what it may do, and approval grants what it asked
 A registration MAY name the permissions the node asks for, as `permissions`: `encode`, to claim jobs
 and report on them, and `ingest`, to do a producer's work behind the ingest gate. A registration that
-names none SHALL ask for `encode`; one naming a permission the silo does not know SHALL be 400, and
-record nothing. The node record SHALL carry `requested`, what the node last asked for, and `granted`,
+names none SHALL ask for `encode`; one naming a permission the silo does not know SHALL be 422, as a
+body the document does not describe is, and record nothing. The node record SHALL carry `requested`, what the node last asked for, and `granted`,
 what the operator's approval gave it, each sorted and without repeats; a first registration SHALL be
 granted nothing. Approval SHALL grant what the node has requested. A registration of a known node that
 asks for less SHALL take what it no longer asks for out of `granted` at once; one that asks for more
@@ -33,13 +33,13 @@ approved or revoked.
 
 #### Scenario: an unknown permission
 - **WHEN** a node registers asking for `everything`
-- **THEN** the answer is 400, and the silo records no node
+- **THEN** the answer is 422, and the silo records no node
 
 #### Scenario: a node stored before permissions
 - **WHEN** the silo loads an approved node's record that names no permissions
 - **THEN** the node has requested `encode` and is granted `encode`
 
-Pinned by: `Tests/SiloTests/PermissionTests.swift` (`approvalGrantsWhatTheNodeAsked`, `askingForMoreWaitsAndAskingForLessIsAtOnce`, `anUnknownPermissionIsRefused`), `Tests/SiloStoreTests/NodeStoreTests.swift` (`aRecordFromBeforePermissionsAsksToEncode`).
+Pinned by: `Tests/SiloTests/PermissionTests.swift` (`approvalGrantsWhatTheNodeAsked`, `askingForMoreWaitsAndAskingForLessIsAtOnce`), `Tests/SiloTests/ServerTests+Permissions.swift` (`anUnknownPermissionIsRefused`), `Tests/SiloStoreTests/NodeStoreTests.swift` (`aRecordFromBeforePermissionsAsksToEncode`).
 
 ### Requirement: The ingest gate admits the operator and a node granted ingest
 The ingest gate SHALL admit a bearer token that is the operator's, and one whose SHA-256 matches the
@@ -52,9 +52,9 @@ token SHALL touch the node's `lastSeenAt`, as at the node gate. The OpenAPI docu
 routes accept a node's token with its `node` bearer security scheme beside `operator`.
 
 #### Scenario: what a producer's token opens
-- **WHEN** an approved node granted `ingest` registers a source, binds it, applies a ruleset, makes a
-  job and places it, and then changes the silo's settings
-- **THEN** each producer route answers as it would the operator, and the settings change is 401
+- **WHEN** an approved node granted `ingest` registers a source, binds it, applies a ruleset and
+  makes a job, and then reads the silo's settings, stores a ruleset and sets the binding's own rules
+- **THEN** each producer route answers as it would the operator, and the other three are 401
 
 #### Scenario: a node not granted ingest
 - **WHEN** an approved node granted only `encode` registers a source
@@ -64,7 +64,7 @@ routes accept a node's token with its `node` bearer security scheme beside `oper
 - **WHEN** a node granted `ingest` is revoked and then makes a binding with its token
 - **THEN** the answer is 401
 
-Pinned by: `Tests/SiloTests/PermissionTests.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`, `aNodeGrantedOnlyEncodeIsNoProducer`, `aRevokedProducerIsRefused`).
+Pinned by: `Tests/SiloTests/ServerTests+Permissions.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`, `aNodeGrantedOnlyEncodeIsNoProducer`, `aRevokedProducerIsRefused`).
 
 ## MODIFIED Requirements
 
@@ -112,7 +112,7 @@ token's own; on a household network that is enough.
 - **WHEN** an approved node granted only `ingest` claims with its token
 - **THEN** the reply is 401
 
-Pinned by: `Tests/SiloTests/ServerTests.swift` (`xNodesRegisterAreApprovedAndTakeWorkWithTheirToken`), `Tests/SiloTests/NodeTests.swift` (`aNodeIsApprovedAndTakesItsTokenOnce`), `Tests/SiloTests/PermissionTests.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`).
+Pinned by: `Tests/SiloTests/ServerTests.swift` (`xNodesRegisterAreApprovedAndTakeWorkWithTheirToken`), `Tests/SiloTests/NodeTests.swift` (`aNodeIsApprovedAndTakesItsTokenOnce`), `Tests/SiloTests/ServerTests+Permissions.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`).
 
 ### Requirement: The operator steers nodes from silo-ctl
 `silo-ctl nodes` SHALL offer `list`, `approve <id>`, `revoke <id>` and `discover`, speaking to

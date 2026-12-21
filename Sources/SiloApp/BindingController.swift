@@ -45,12 +45,11 @@ package struct BindingController {
     }
 }
 
-/// Bindings made, their own rules stored, rulesets applied to them, and resolved recipes discarded: the
-/// producer's side, behind the operator's token.
+/// Bindings made and rulesets applied to them: the producer's side, behind the ingest gate.
 @Singleton
 @OpenAPIController(spec: "SiloAPI")
-@Middleware(RouteMiddleware.requireOperator)
-package struct BindingOperatorController {
+@Middleware(RouteMiddleware.requireIngest)
+package struct BindingIngestController {
     private let service: BindingService
 
     @Inject
@@ -98,6 +97,20 @@ package struct BindingOperatorController {
         } catch let unresolvable as Unresolvable {
             return .unprocessableContent(.init(body: .json(Components.Schemas.Problem(detail: unresolvable.reason))))
         }
+    }
+}
+
+/// A binding's own rules stored, and resolved recipes discarded: the operator's, behind the
+/// operator's token, since a binding's rules are a person's decision about one entry.
+@Singleton
+@OpenAPIController(spec: "SiloAPI")
+@Middleware(RouteMiddleware.requireOperator)
+package struct BindingOperatorController {
+    private let service: BindingService
+
+    @Inject
+    package init(service: BindingService) {
+        self.service = service
     }
 
     @Operation

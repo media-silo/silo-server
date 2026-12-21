@@ -20,8 +20,8 @@ Documentation: [README](../../../README.md).
 ## Requirements
 
 ### Requirement: A binding says what one entry is made from, segment by segment
-`POST /v1/bindings`, behind the operator's token, SHALL take a binding: the library, the item's
-container lineage as repository documents, the item, and its optional alternative; the feature map,
+`POST /v1/bindings`, behind the [ingest gate](../node-discovery/spec.md), SHALL take a binding: the
+library, the item's container lineage as repository documents, the item, and its optional alternative; the feature map,
 mapping the last container's features to streams by kind and index from one among streams of the
 kind; the chapter names the presentation will carry; and one or more segments, each a source's id and optionally a span of its chapters,
 `from` and `to` inclusive. A binding SHALL name no ruleset: applying one is its own operation, as

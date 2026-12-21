@@ -42,22 +42,22 @@ struct NodeServiceTests {
 
         #expect(throws: WrongSecret.self) { try service.status("n1", secret: "other") }
         #expect(try service.status("n1", secret: "s1").token == nil, "nothing until approved")
-        #expect(service.authenticate(bearer: "anything") == nil)
+        #expect(service.authenticate(bearer: "anything", for: .encode) == nil)
 
         #expect(try service.approve("n1").state == .approved)
         let first = try service.status("n1", secret: "s1")
         let token = try #require(first.token)
-        #expect(service.authenticate(bearer: token)?.id == "n1")
+        #expect(service.authenticate(bearer: token, for: .encode)?.id == "n1")
         #expect(try service.status("n1", secret: "s1").token == nil, "none once the node has used it")
         #expect(try service.node("n1").lastSeenAt != nil, "seeing the token is the heartbeat")
 
         #expect(try service.revoke("n1").state == .revoked)
-        #expect(service.authenticate(bearer: token) == nil, "revoked at once")
+        #expect(service.authenticate(bearer: token, for: .encode) == nil, "revoked at once")
         #expect(try service.approve("n1").state == .approved)
         let again = try #require(try service.status("n1", secret: "s1").token)
         #expect(again != token, "a new token, since the old was revoked")
-        #expect(service.authenticate(bearer: token) == nil)
-        #expect(service.authenticate(bearer: again)?.id == "n1")
+        #expect(service.authenticate(bearer: token, for: .encode) == nil)
+        #expect(service.authenticate(bearer: again, for: .encode)?.id == "n1")
         #expect(throws: NoSuchNode.self) { try service.approve("n9") }
     }
 
@@ -72,10 +72,10 @@ struct NodeServiceTests {
         let lost = try #require(try service.status("n1", secret: "s1").token)
         let received = try #require(try service.status("n1", secret: "s1").token, "the next poll is given one too")
         #expect(received != lost, "a new token, not the lost one kept")
-        #expect(service.authenticate(bearer: lost) == nil, "only the newest works")
-        #expect(service.authenticate(bearer: received)?.id == "n1")
+        #expect(service.authenticate(bearer: lost, for: .encode) == nil, "only the newest works")
+        #expect(service.authenticate(bearer: received, for: .encode)?.id == "n1")
         #expect(try service.status("n1", secret: "s1").token == nil, "used, so polls stop carrying one")
-        #expect(service.authenticate(bearer: received)?.id == "n1", "and the used token goes on working")
+        #expect(service.authenticate(bearer: received, for: .encode)?.id == "n1", "and the used token goes on working")
         #expect(throws: WrongSecret.self, "a token is given only to a poll that knows the secret") {
             try service.status("n1", secret: "other")
         }
@@ -92,10 +92,10 @@ struct NodeServiceTests {
             )
             _ = try service.approve("n1")
             token = try #require(try service.status("n1", secret: "s1").token)
-            #expect(service.authenticate(bearer: token) != nil)
+            #expect(service.authenticate(bearer: token, for: .encode) != nil)
         }
         let reopened = NodeService(nodes: try NodeStore(folder: folder))
-        #expect(reopened.authenticate(bearer: token)?.name == "box")
+        #expect(reopened.authenticate(bearer: token, for: .encode)?.name == "box")
         #expect(try reopened.status("n1", secret: "s1").token == nil)
         let stored = String(decoding: try Data(contentsOf: folder.appendingPathComponent("n1.json")), as: UTF8.self)
         #expect(

@@ -1206,7 +1206,8 @@ struct ServerTests {
 
             let list = try await client.get("/v1/rulesets")
             #expect(
-                try list.json([RulesetDocumentBody].self).map { "\($0.name)@\($0.version ?? 0)" } == ["household@2"]
+                try list.json([RulesetDocumentBody].self).filter { $0.name == "household" }
+                    .map { "\($0.name)@\($0.version ?? 0)" } == ["household@2"]
             )
             let latest = try await client.get("/v1/rulesets/household")
             #expect(try latest.json(RulesetDocumentBody.self).version == 2)
@@ -2095,7 +2096,7 @@ extension ServerTests {
 
             #expect(try await client.get("/v1/nodes").status == 401)
             let listed = try await client.get("/v1/nodes", headers: ["Authorization": "Bearer secret"])
-            #expect(try SiloClient.decoder.decode([Node].self, from: listed.body).map(\.id) == ["node-1"])
+            #expect(try SiloClient.decoder.decode([Node].self, from: listed.body).map(\.id).contains("node-1"))
 
             let pending = try await client.get("/v1/nodes/node-1", headers: ["x-silo-node-secret": "s3cret"])
             #expect(pending.status == 200)

@@ -36,12 +36,13 @@ package struct SourceController {
     }
 }
 
-/// Sources, changed by the operator's side: registered by a producer, and their copies recorded as
-/// nodes come to hold a file or let it go. Behind the operator's token.
+/// Sources, changed by a producer: registered, and their copies recorded as nodes come to hold a
+/// file or let it go. Behind the ingest gate, where a node's token acts only on the copies the node
+/// itself holds.
 @Singleton
 @OpenAPIController(spec: "SiloAPI")
-@Middleware(RouteMiddleware.requireOperator)
-package struct SourceOperatorController {
+@Middleware(RouteMiddleware.requireIngest)
+package struct SourceIngestController {
     private let store: SourceStore
 
     @Inject
@@ -73,6 +74,9 @@ package struct SourceOperatorController {
         }
         let key: NaturalKey = try Mapping.transcode(given)
         let copy: FileRef? = try body.copy.map { try Mapping.transcode($0) }
+        if let copy, let refusal = Self.refusal(of: copy.holder) {
+            return .forbidden(.init(body: .json(Components.Schemas.Problem(detail: refusal.description))))
+        }
         do {
             let (source, created) = try store.register(spec, key: key, copy: copy)
             let rendered = try Mapping.source(source)
@@ -84,22 +88,32 @@ package struct SourceOperatorController {
 
     @Operation
     @ErrorResponse(NoSuchSource.self, .notFound)
+    @ErrorResponse(NotYours.self, .forbidden, { Components.Schemas.Problem(detail: $0.description) })
     package func addSourceCopy(
         @Path id: String,
         @JSONBody body: Components.Schemas.FileRef
     ) async throws -> Components.Schemas.Source {
         let copy: FileRef = try Mapping.transcode(body)
+        if let refusal = Self.refusal(of: copy.holder) { throw refusal }
         guard let source = try store.update(id, { $0.hold(copy) }) else { throw NoSuchSource() }
         return try Mapping.source(source)
     }
 
     @Operation
     @ErrorResponse(NoSuchSource.self, .notFound)
+    @ErrorResponse(NotYours.self, .forbidden, { Components.Schemas.Problem(detail: $0.description) })
     package func removeSourceCopy(@Path id: String, @Path node: String) async throws -> Components.Schemas.Source {
+        if let refusal = Self.refusal(of: node) { throw refusal }
         guard let source = try store.update(id, { $0.copies.removeAll { $0.holder == node } }) else {
             throw NoSuchSource()
         }
         return try Mapping.source(source)
+    }
+
+    /// The refusal of a copy held by `holder`, when the request's bearer is a node other than it.
+    private static func refusal(of holder: String) -> NotYours? {
+        guard let bearer = Bearer.current, !bearer.mayActFor(node: holder) else { return nil }
+        return NotYours(description: "a node acts only on the copies it holds, and \(holder) is another node")
     }
 }
 
