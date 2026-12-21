@@ -25,29 +25,31 @@ struct LibraryBrowser: View {
                 set: { chosen in Task { await model.browse(chosen, on: silo) } }
             )
         ) {
+            // The section stays when there are no drafts, its header gone, since a sidebar list that
+            // removes a section above others can leave that section's rows drawn over theirs.
             let drafts = model.containerDrafts[silo.id] ?? []
-            if !drafts.isEmpty {
-                Section("Drafts") {
-                    ForEach(drafts) { draft in
-                        Label {
-                            Text(draft.title)
-                            Text(draft.library).font(.caption).foregroundStyle(.secondary)
-                        } icon: {
-                            Image(
-                                systemName: model.isBehind(draft, on: silo) ? "clock.badge.exclamationmark" : "pencil"
-                            )
-                        }
-                        .tag(
-                            ConsoleModel.Browsed.container(
-                                ConsoleModel.ContainerKey(
-                                    silo: silo.id,
-                                    library: draft.library,
-                                    container: draft.container
-                                )
-                            )
+            Section {
+                ForEach(drafts) { draft in
+                    Label {
+                        Text(draft.title)
+                        Text(draft.library).font(.caption).foregroundStyle(.secondary)
+                    } icon: {
+                        Image(
+                            systemName: model.isBehind(draft, on: silo) ? "clock.badge.exclamationmark" : "pencil"
                         )
                     }
+                    .tag(
+                        ConsoleModel.Browsed.draft(
+                            ConsoleModel.ContainerKey(
+                                silo: silo.id,
+                                library: draft.library,
+                                container: draft.container
+                            )
+                        )
+                    )
                 }
+            } header: {
+                if !drafts.isEmpty { Text("Drafts") }
             }
             Section("Libraries") {
                 if libraries.isEmpty {
