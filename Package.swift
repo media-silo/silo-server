@@ -81,17 +81,15 @@ let package = Package(
             revision: "9e655e0adb9b993ef4cb29a6aa0dfc59b9b42b09"
         ),
         .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.7.0"),
-        .package(url: "https://github.com/apple/swift-http-api-proposal.git", .upToNextMinor(from: "0.2.0")),
+        .package(url: "https://github.com/apple/swift-http-api-proposal.git", .upToNextMinor(from: "0.3.1")),
         .package(url: "https://github.com/swift-server/swift-http-server.git", branch: "main"),
-        // Held below 1.7: swift-http-api-proposal 0.2.x pins swift-async-algorithms at exactly 1.1.5, whose
-        // AsyncStreaming does not build against swift-collections 1.7 (fixed in 1.1.6). Lift this once the
-        // proposal dependency moves to 0.3, which pins 1.1.7 — after swift-http-server and wire-mvc do.
-        .package(url: "https://github.com/apple/swift-collections.git", "1.6.0"..<"1.7.0"),
+        // 1.7.6 is the version the 0.3.x proposal pins exactly, so it moves when the proposal does.
+        .package(url: "https://github.com/apple/swift-collections.git", from: "1.7.6"),
         .package(url: "https://github.com/apple/swift-http-types.git", from: "1.6.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.13.2"),
         .package(url: "https://github.com/swift-server/swift-service-lifecycle.git", from: "2.0.0"),
         // SHA-256 over a node's secret and token, so that the silo stores neither.
-        .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),
+        .package(url: "https://github.com/apple/swift-crypto.git", from: "5.0.0"),
     ],
     targets: [
         // Facts, rules, recipes: what the silo decides with. Pure, and testable on literal values.

@@ -13,7 +13,7 @@ jobs:
     # The suite is the build job's, so the same limit holds for the same reason.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: swift-wire/setup-swift@v1
       # The same tools as the build job, so that the tests which skip themselves without them run
       # here too and their code is measured rather than reported as uncovered.
@@ -40,14 +40,14 @@ jobs:
             -ignore-filename-regex=".build|Tests" \
             > coverage.lcov
       - name: Upload coverage
-        uses: codecov/codecov-action@v6
+        uses: codecov/codecov-action@v7
         with:
           files: coverage.lcov
           fail_ci_if_error: true
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
       - name: Upload test results
-        uses: codecov/codecov-action@v6
+        uses: codecov/codecov-action@v7
         if: always()
         with:
           files: test-results.xml

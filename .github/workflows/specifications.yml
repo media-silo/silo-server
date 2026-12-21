@@ -11,7 +11,7 @@ jobs:
     name: Specifications
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # `openspec/specs/` states what the server does, one requirement at a time, each ending with
       # the test that measures it; `openspec/changes/` holds the spec deltas of proposals not yet
       # implemented. Three checks keep that honest, and none needs a toolchain. The OpenSpec

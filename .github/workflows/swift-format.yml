@@ -11,7 +11,7 @@ jobs:
     name: swift-format
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # The formatter is the one in the toolchain .swift-version names, so the tree is formatted by
       # the Swift it is built with and a new Swift reformats in the same change that adopts it.
       - uses: swift-wire/setup-swift@v1

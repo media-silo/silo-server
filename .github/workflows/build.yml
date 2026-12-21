@@ -14,7 +14,7 @@ jobs:
     # rather than holding the runner for GitHub's six hours, as one waiting on a tool once did.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # The toolchain is the one .swift-version names, installed through Swiftly, so a new Swift
       # is a change to that file and nothing here.
       - uses: swift-wire/setup-swift@v1
