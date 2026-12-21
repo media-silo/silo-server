@@ -28,10 +28,13 @@ package struct NodeService: Sendable {
         return stored.node
     }
 
-    /// A first registration is recorded pending. A later one of the same id has to know the
-    /// secret, and then brings the node's name and capabilities up to date.
+    /// A first registration is recorded pending and granted nothing. A later one of the same id
+    /// has to know the secret, and then brings the node's name, capabilities and request up to
+    /// date. Asking for less takes it out of the grant at once; asking for more waits on the
+    /// operator's next approval.
     package func register(_ registration: NodeRegistration) throws -> Node {
         let secretHash = NodeStore.hash(registration.secret)
+        let requested = registration.requested
         if let existing = nodes.stored(registration.id) {
             guard existing.secretHash == secretHash else { throw WrongSecret() }
             return try nodes.update(registration.id) { stored in
@@ -40,6 +43,8 @@ package struct NodeService: Sendable {
                 stored.node.capabilities = registration.capabilities
                 stored.node.ffmpegVersion = registration.ffmpegVersion
                 stored.node.cores = registration.cores
+                stored.node.requested = requested
+                stored.node.granted = stored.node.granted.filter(requested.contains)
                 stored.node.lastSeenAt = .now
             }!.node
         }
@@ -50,10 +55,14 @@ package struct NodeService: Sendable {
             capabilities: registration.capabilities,
             ffmpegVersion: registration.ffmpegVersion,
             cores: registration.cores,
+            requested: requested,
+            granted: [],
             lastSeenAt: .now
         )
         try nodes.insert(NodeStore.Stored(node: node, secretHash: secretHash, tokenHash: nil, tokenDelivered: false))
-        logger.info("node \(node.name) (\(node.id)) registered, pending approval")
+        logger.info(
+            "node \(node.name) (\(node.id)) registered asking for \(requested.map(\.rawValue)), pending approval"
+        )
         return node
     }
 
@@ -76,17 +85,19 @@ package struct NodeService: Sendable {
         return NodeStatus(node: updated.node, token: token)
     }
 
-    /// Approval clears any token, so the node's next poll is given one. Approving again, after a
-    /// revoke, gives a new one; the old was invalidated by the revoke.
+    /// Approval grants what the node asked for, and clears any token, so the node's next poll is
+    /// given one. Approving again, after a revoke or to grant what the node has since asked for,
+    /// gives a new one.
     package func approve(_ id: String) throws -> Node {
         guard nodes.stored(id) != nil else { throw NoSuchNode() }
         let updated = try nodes.update(id) { stored in
             stored.node.state = .approved
+            stored.node.granted = stored.node.requested
             stored.node.approvedAt = .now
             stored.tokenHash = nil
             stored.tokenDelivered = false
         }!
-        logger.info("node \(updated.node.name) approved")
+        logger.info("node \(updated.node.name) approved for \(updated.node.granted.map(\.rawValue))")
         return updated.node
     }
 
@@ -101,11 +112,12 @@ package struct NodeService: Sendable {
         return updated.node
     }
 
-    /// The approved node a bearer token belongs to, or nil. Seeing it is the node's heartbeat, and
-    /// the first sight of it says the node received it, so its polls stop carrying one.
-    package func authenticate(bearer token: String) -> Node? {
+    /// The approved node a bearer token belongs to, if it is granted `permission`, or nil. Seeing
+    /// it is the node's heartbeat, and the first sight of it says the node received it, so its
+    /// polls stop carrying one.
+    package func authenticate(bearer token: String, for permission: NodePermission) -> Node? {
         let hash = NodeStore.hash(token)
-        guard let stored = nodes.first(where: { $0.node.state == .approved && $0.tokenHash == hash }) else {
+        guard let stored = nodes.first(where: { $0.node.may(permission) && $0.tokenHash == hash }) else {
             return nil
         }
         _ = try? nodes.update(stored.node.id) { stored in

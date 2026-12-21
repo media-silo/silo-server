@@ -1171,6 +1171,7 @@ paths:
       tags: [Bindings]
       security:
         - operator: []
+        - node: []
       requestBody:
         required: true
         content:
@@ -1230,6 +1231,7 @@ paths:
       tags: [Bindings]
       security:
         - operator: []
+        - node: []
       parameters:
         - $ref: "#/components/parameters/BindingID"
       requestBody:
@@ -1400,6 +1402,7 @@ paths:
       tags: [Sources]
       security:
         - operator: []
+        - node: []
       requestBody:
         required: true
         content:
@@ -1427,6 +1430,12 @@ paths:
                 $ref: "#/components/schemas/Problem"
         "401":
           $ref: "#/components/responses/Unauthorised"
+        "403":
+          description: A node's token named a copy another node holds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "409":
           description: The natural key names a source described otherwise.
           content:
@@ -1459,6 +1468,7 @@ paths:
       tags: [Sources]
       security:
         - operator: []
+        - node: []
       parameters:
         - $ref: "#/components/parameters/SourceID"
       requestBody:
@@ -1476,6 +1486,12 @@ paths:
                 $ref: "#/components/schemas/Source"
         "401":
           $ref: "#/components/responses/Unauthorised"
+        "403":
+          description: A node's token named a copy another node holds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "404":
           description: No such source.
 
@@ -1487,6 +1503,7 @@ paths:
       tags: [Sources]
       security:
         - operator: []
+        - node: []
       parameters:
         - $ref: "#/components/parameters/SourceID"
         - name: node
@@ -1503,6 +1520,12 @@ paths:
                 $ref: "#/components/schemas/Source"
         "401":
           $ref: "#/components/responses/Unauthorised"
+        "403":
+          description: A node's token named a copy another node holds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "404":
           description: No such source.
 
@@ -1539,6 +1562,7 @@ paths:
       tags: [Jobs]
       security:
         - operator: []
+        - node: []
       requestBody:
         required: true
         content:
@@ -1560,6 +1584,12 @@ paths:
                 $ref: "#/components/schemas/Job"
         "401":
           $ref: "#/components/responses/Unauthorised"
+        "403":
+          description: A node's token asked for a trial, which only the operator makes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "404":
           description: No such recipe.
         "409":
@@ -1631,6 +1661,7 @@ paths:
       tags: [Jobs]
       security:
         - operator: []
+        - node: []
       parameters:
         - $ref: "#/components/parameters/JobID"
       responses:
@@ -1661,6 +1692,7 @@ paths:
       tags: [Jobs]
       security:
         - operator: []
+        - node: []
       parameters:
         - $ref: "#/components/parameters/JobID"
       responses:
@@ -1693,6 +1725,7 @@ paths:
       tags: [Jobs]
       security:
         - operator: []
+        - node: []
       parameters:
         - $ref: "#/components/parameters/JobID"
       responses:
@@ -1931,9 +1964,10 @@ paths:
       operationId: registerNode
       summary: A node announces itself
       description: >
-        Recorded pending, and given nothing, until a person approves it. A later registration of
-        the same id has to know the secret the node minted on its first run, and then brings the
-        node's name and capabilities up to date.
+        Recorded pending, and given nothing, until a person approves it, granting what it asked for.
+        A later registration of the same id has to know the secret the node minted on its first run,
+        and then brings the node's name, capabilities and request up to date: asking for less takes
+        it out of the grant at once, and asking for more waits on the next approval.
       tags: [Nodes]
       requestBody:
         required: true
@@ -2027,7 +2061,10 @@ components:
     node:
       type: http
       scheme: bearer
-      description: An approved node's token, given by its polls until it first uses one.
+      description: >
+        An approved node's token, given by its polls until it first uses one. A route that accepts
+        it admits a node granted the permission its gate asks for: `encode` at the four routes a node
+        speaks while it encodes, `ingest` at a producer's.
     setup:
       type: http
       scheme: bearer
@@ -2974,9 +3011,17 @@ components:
       type: string
       enum: [pending, approved, revoked]
 
+    NodePermission:
+      type: string
+      description: >
+        What a node may do: `encode` is claiming jobs and reporting on them; `ingest` is a
+        producer's work — sources and the copies the node holds, bindings, rulesets applied, and
+        jobs made, cancelled, retried and placed.
+      enum: [encode, ingest]
+
     Node:
       type: object
-      required: [id, name, platform, state, capabilities, registeredAt]
+      required: [id, name, platform, state, capabilities, requested, granted, registeredAt]
       properties:
         id:
           type: string
@@ -2994,6 +3039,16 @@ components:
           type: string
         cores:
           type: integer
+        requested:
+          type: array
+          description: What the node last asked to do, sorted.
+          items:
+            $ref: "#/components/schemas/NodePermission"
+        granted:
+          type: array
+          description: What the operator's approval gave it, sorted; it opens a gate only while the node is approved.
+          items:
+            $ref: "#/components/schemas/NodePermission"
         registeredAt:
           type: string
           format: date-time
@@ -3024,6 +3079,11 @@ components:
           type: string
         cores:
           type: integer
+        permissions:
+          type: array
+          description: What the node asks to do. Left out, it asks to encode.
+          items:
+            $ref: "#/components/schemas/NodePermission"
 
     NodeStatus:
       type: object

@@ -956,6 +956,80 @@ struct AdminConsoleTests {
         )
     }
 
+    // MARK: - Nodes
+
+    @Test func aSilosNodesAreListedAndDecidedFromTheConsole() async throws {
+        let passkeys = InMemoryPasskeyStore()
+        passkeys.store("held", for: "home")
+        struct Held: Sendable {
+            var states = ["producer": "pending", "worker": "approved"]
+            var decisions: [String] = []
+        }
+        let held = Mutex(Held())
+        let console = Self.console(
+            passkeys: passkeys,
+            discovered: [DiscoveredSilo(name: "Home Silo", host: "home.local", port: 8742)],
+            answering: { request in
+                guard let url = request.url else { return nil }
+                func node(_ id: String, _ state: String) -> String {
+                    let (name, requested, grantedIfApproved) =
+                        id == "producer"
+                        ? ("Ripper", #"["ingest"]"#, #"["ingest"]"#) : ("Box", #"["encode"]"#, #"["encode"]"#)
+                    let granted = state == "pending" ? "[]" : grantedIfApproved
+                    return
+                        #"{"id":"\#(id)","name":"\#(name)","platform":"macOS","state":"\#(state)","capabilities":[],"requested":\#(requested),"granted":\#(granted),"registeredAt":"2026-12-01T10:00:00Z"}"#
+                }
+                switch (request.httpMethod ?? "GET", url.path) {
+                case (_, "/v1/server"): return (200, Data(Self.serverInfo("home", "Home Silo", bootstrap: false).utf8))
+                case (_, "/v1/operator"): return (200, Data(Self.active.utf8))
+                case ("GET", "/v1/nodes"):
+                    guard request.value(forHTTPHeaderField: "Authorization") == "Bearer held" else {
+                        return (401, Data())
+                    }
+                    let states = held.withLock { $0.states }
+                    // The silo lists oldest first: the worker registered before the producer.
+                    return (
+                        200,
+                        Data("[\(node("worker", states["worker"]!)),\(node("producer", states["producer"]!))]".utf8)
+                    )
+                case ("POST", let path) where path.hasPrefix("/v1/nodes/"):
+                    guard request.value(forHTTPHeaderField: "Authorization") == "Bearer held" else {
+                        return (401, Data())
+                    }
+                    let parts = path.split(separator: "/").map(String.init)
+                    let (id, act) = (parts[2], parts[3])
+                    let state = held.withLock {
+                        $0.decisions.append("\(act) \(id)")
+                        $0.states[id] = act == "approve" ? "approved" : "revoked"
+                        return $0.states[id]!
+                    }
+                    return (200, Data(node(id, state).utf8))
+                default: return nil
+                }
+            }
+        )
+        let home = try row("home", in: await console.refresh())
+
+        let listed = try await console.nodes(of: home)
+        #expect(listed.map(\.id) == ["producer", "worker"], "the waiting node first")
+        #expect(listed[0].isWaiting)
+        #expect(listed[0].asksBeyondGrant == [.ingest])
+        #expect(!listed[1].isWaiting)
+        #expect(listed.filter(\.isWaiting).count == 1, "the count the section's title shows")
+
+        try await console.approve(node: "producer", on: home)
+        let approved = try await console.nodes(of: home)
+        #expect(approved.first { $0.id == "producer" }?.granted == [.ingest])
+        #expect(approved.allSatisfy { !$0.isWaiting }, "nothing waits once it is granted")
+
+        held.withLock { $0.states["producer"] = "pending" }
+        try await console.revoke(node: "producer", on: home)
+        let turnedDown = try #require(try await console.nodes(of: home).first { $0.id == "producer" })
+        #expect(turnedDown.state == .revoked)
+        #expect(!turnedDown.isWaiting, "a request turned down waits on nobody")
+        #expect(held.withLock { $0.decisions } == ["approve producer", "revoke producer"])
+    }
+
     // MARK: - Changing rulesets
 
     /// What the changing silo was sent: method, path with its query, and body.

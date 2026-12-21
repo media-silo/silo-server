@@ -23,7 +23,7 @@ a source and answer 201 with it: an `id` the silo mints, a lowercased UUID; the 
 the natural key; and its copies. A request without a natural key SHALL be 400, and register nothing.
 An input spec the silo refuses, as
 [input-specs](../input-specs/spec.md) describes, SHALL be 400 with the reason, and register
-nothing. The route SHALL be behind the operator's token. The silo SHALL keep each source as one JSON
+nothing. The route SHALL be behind the [ingest gate](../node-discovery/spec.md). The silo SHALL keep each source as one JSON
 file under its state directory, so the sources it has survive a restart.
 
 #### Scenario: a source registered
@@ -73,14 +73,23 @@ A copy SHALL be a node and the file reference that node serves the source's file
 URL, local path, size and secret, as [jobs](../jobs/spec.md) describes a file reference.
 A node SHALL hold at most one copy of a source, so a copy added on a node that already holds one
 replaces it. `POST /v1/sources/{id}/copies` SHALL add a copy and `DELETE
-/v1/sources/{id}/copies/{node}` SHALL remove the copy that node holds, both behind the operator's
-token, and an unknown source SHALL be 404. A source whose last copy is removed SHALL be kept.
+/v1/sources/{id}/copies/{node}` SHALL remove the copy that node holds, both behind the ingest gate,
+and an unknown source SHALL be 404. A source whose last copy is removed SHALL be kept. A node's token
+SHALL act only on the copies the node itself holds: registering a source with a copy, adding a copy,
+or removing one whose holder is another node SHALL be 403, and change nothing. The operator's token
+SHALL act on any copy.
 
 #### Scenario: the last copy goes
 - **WHEN** a source's only copy is removed
 - **THEN** the source is still registered, with no copies
 
-Pinned by: `Tests/SiloStoreTests/SourceStoreTests.swift` (`aNodeHoldsAFileOnceAndTheLastCopyCanGo`), `Tests/SiloTests/ServerTests.swift` (`sourcesAreRegisteredOnceAndTheirCopiesKept`).
+#### Scenario: a node's copies are its own
+- **WHEN** an approved node granted `ingest` adds a copy it holds to a source, adds one held by
+  another node, and removes the other node's copy
+- **THEN** the first answer is 200 and the source has the node's copy; the second and third are 403,
+  and the other node's copy stays
+
+Pinned by: `Tests/SiloStoreTests/SourceStoreTests.swift` (`aNodeHoldsAFileOnceAndTheLastCopyCanGo`), `Tests/SiloTests/ServerTests.swift` (`sourcesAreRegisteredOnceAndTheirCopiesKept`), `Tests/SiloTests/ServerTests+Permissions.swift` (`aNodeActsOnlyOnTheCopiesItHolds`).
 
 ### Requirement: Sources are read openly
 `GET /v1/sources` SHALL answer every source and `GET /v1/sources/{id}` one, or 404 for an id the

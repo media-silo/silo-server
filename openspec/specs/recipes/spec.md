@@ -177,8 +177,8 @@ Pinned by: `Tests/SiloKitTests/BindingTests.swift` (`factsAreDerivedFromWhatWasO
 `Tests/SiloTests/BindingRulesTests.swift` (`anExtraIsWhereItsContainerFilesItWhateverItsKind`).
 
 ### Requirement: Applying a ruleset to a binding makes a resolved recipe for each output
-`POST /v1/bindings/{id}/recipes`, behind the operator's token, SHALL apply a ruleset to a binding:
-it SHALL take an optional ruleset name — the binding's library's ruleset when left out — an optional
+`POST /v1/bindings/{id}/recipes`, behind the [ingest gate](../node-discovery/spec.md), SHALL apply a
+ruleset to a binding: it SHALL take an optional ruleset name — the binding's library's ruleset when left out — an optional
 version — the latest when left out — and optionally the outputs to make, by profile, an object with
 no profile naming the unqualified output, and every output when left out. It SHALL build the
 binding's stack, as [rulesets](../rulesets/spec.md) describes, from the rules in force of its

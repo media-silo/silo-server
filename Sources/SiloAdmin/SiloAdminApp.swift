@@ -6,6 +6,7 @@ import AppKit
 import SwiftUI
 import SiloAdminKit
 import SiloClient
+import SiloKit
 import SmdSidecar
 
 /// The operator's console: a window over `AdminConsole`, and thin on purpose — the kit owns the
@@ -139,6 +140,10 @@ final class ConsoleModel {
     private(set) var trialRefusals: [AdminConsole.Silo.ID: [String]] = [:]
     /// The tried trials of the open version's branch, each beside what its binding placed.
     private(set) var trials: [AdminConsole.Silo.ID: [AdminConsole.TrialComparison]] = [:]
+    /// The nodes a silo knows as last read, by its id, those waiting on the operator first.
+    var nodes: [AdminConsole.Silo.ID: [Node]] = [:]
+    /// What approving or revoking a node could not do, in words, by the silo's id.
+    var nodeProblem: [AdminConsole.Silo.ID: String] = [:]
 
     /// A branch's version to try, and the bindings to try it on: those its impact lists offered
     /// first, and any other the operator names.
@@ -170,6 +175,9 @@ final class ConsoleModel {
         guard let target = selected.single, let silo = silos.first(where: { $0.id == target }),
             silo.classification == .withAccess
         else { return }
+        // Read whatever the section, so the Nodes title counts a request that arrives while the
+        // operator is elsewhere in the silo.
+        await loadNodes(for: silo)
         switch section {
         case .settings: break
         // The walks move on by themselves, and a library added or removed elsewhere changes the
@@ -188,6 +196,7 @@ final class ConsoleModel {
             }
             await loadTrials(for: silo)
         case .outOfDate: await loadOutOfDate(for: silo)
+        case .nodes: break
         }
     }
 

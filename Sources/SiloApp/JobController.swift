@@ -32,12 +32,12 @@ package struct JobController {
     }
 }
 
-/// Jobs, changed by the operator's side: made from resolved recipes, cancelled, retried and placed.
-/// Behind the operator's token.
+/// Jobs, changed by a producer: made from resolved recipes, cancelled, retried and placed. Behind the
+/// ingest gate. A trial is the operator's alone, since trials try the operator's rulesets.
 @Singleton
 @OpenAPIController(spec: "SiloAPI")
-@Middleware(RouteMiddleware.requireOperator)
-package struct JobOperatorController {
+@Middleware(RouteMiddleware.requireIngest)
+package struct JobIngestController {
     private let service: JobService
 
     @Inject
@@ -53,8 +53,12 @@ package struct JobOperatorController {
             switch input.body {
             case .json(let body): body
             }
+        let trial = body.trial ?? false
+        if trial, Bearer.current != .operator {
+            return .forbidden(.init(body: .json(Components.Schemas.Problem(detail: "only the operator makes a trial"))))
+        }
         do {
-            let (job, created) = try service.make(from: body.recipe, trial: body.trial ?? false)
+            let (job, created) = try service.make(from: body.recipe, trial: trial)
             let rendered: Components.Schemas.Job = try Mapping.transcode(job)
             return created ? .created(.init(body: .json(rendered))) : .ok(.init(body: .json(rendered)))
         } catch is NoSuchRecipe {
