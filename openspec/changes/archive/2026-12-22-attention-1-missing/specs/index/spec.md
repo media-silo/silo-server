@@ -53,9 +53,8 @@ than every write to it failing.
   missed that it had before
 
 Pinned by: `Tests/SiloStoreTests/IndexTests.swift` (`theIndexIsAFileThatCanBeThrownAway`,
-`aContainerInTwoLibrariesIsHeldForEach`, `anIndexAnotherVersionMadeIsRebuilt`). That a rebuilt index
-keeps what is missing, and that the second library's container is kept as missing in the first, are
-pinned by nothing yet.
+`aContainerInTwoLibrariesIsHeldForEach`, `anIndexAnotherVersionMadeIsRebuilt`),
+`Tests/SiloStoreTests/MissingTests.swift` (`aRebuiltIndexKeepsWhatIsMissing`).
 
 ### Requirement: Boot and scans re-parse only the sidecars that changed
 A scan SHALL walk a library from its top-level folders — skipping hidden files and any
@@ -68,9 +67,11 @@ container when it was last read, its id changed where it stands, that write SHAL
 container the index held for its folder under the old id. A container the index holds for the library
 SHALL be judged by its id, once the walk is applied. It is reached when the walk reaches a sidecar
 naming it, at its last path or another, and the index then holds it where it was reached. It is
-forgotten when the sidecar at its last path names another container. Otherwise it is missing: `gone`
-when no sidecar is at its last path, and `unreached` when its sidecar is there but no container the
-walk reached names it as a child. A missing container SHALL NOT be removed; its last reading SHALL be
+forgotten when the sidecar at its last path names another container. Otherwise it is missing:
+`unreached` when the container above it is missing too, or when its sidecar is still there and no
+container the walk reached names it as a child; and `gone` when neither is so, its own sidecar being
+what is not there. A container that is not reached through its parent's sidecar, though the index
+holds it beneath that parent, SHALL NOT be reached through it. A missing container SHALL NOT be removed; its last reading SHALL be
 recorded as the requirement on missing containers in [read-api](../read-api/spec.md) says, and a
 container that was missing and is reached again SHALL be missing no longer. A sidecar on disk that
 nothing references SHALL be reported as a warning; an unreadable sidecar, a child whose id is not
@@ -88,7 +89,8 @@ applied, and the library SHALL be unavailable instead, per [read-api](../read-ap
 not applied SHALL judge nothing missing. The
 same incremental walk SHALL run on demand as `Indexer.scan`, and `Indexer.refresh` SHALL re-read
 one container's sidecar alone, for a container already reachable; the media route SHALL call it
-for a presentation whose file it finds missing, before answering.
+for a presentation whose file it finds missing, before answering. A refresh of a sidecar that is no
+longer there SHALL read nothing and forget nothing, leaving the container for the walk to judge.
 
 #### Scenario: a first scan reads everything
 - **WHEN** a library of four placed containers is scanned
@@ -124,9 +126,9 @@ for a presentation whose file it finds missing, before answering.
 - **THEN** the second report's `found` is 2, and neither the season nor the serial is missing
 
 #### Scenario: a folder moved within the library
-- **WHEN** the serial's folder is moved to another season of the series, the season it left and the
-  season it went to both say so, and a scan runs
-- **THEN** the serial is held at its new path beneath its new season, and nothing is missing
+- **WHEN** the series' folder is renamed by hand, and a scan runs
+- **THEN** the series, its season and the serial are held at their new paths, nothing is missing,
+  and nothing is removed
 
 #### Scenario: a container given a new id where it stands
 - **WHEN** a serial's sidecar is given a new id in place, its season's sidecar names the new id, and
@@ -159,7 +161,8 @@ Pinned by: `Tests/SiloStoreTests/IndexTests.swift` (`aScanIndexesWhatThePlacerWr
 `anEmptyMountPointForgetsNothing`),
 `Tests/SiloTests/LibrariesTests.swift` (`aChangeBehindTheServersBackIsReadAtTheNextTick`,
 `walksAskedForTogetherWalkOnce`, `aDriveLateToMountIsUnavailableAndTheRestAreServed`),
-`Tests/SiloTests/ServerTests.swift` (`aMissingFileRefreshesItsContainer`). The tick's five minutes,
-and different libraries walking independently, are pinned by nothing yet. Judging a container
-missing, finding it again, following a move, and forgetting a row a read before #259 left are pinned
-by nothing yet.
+`Tests/SiloTests/ServerTests.swift` (`aMissingFileRefreshesItsContainer`),
+`Tests/SiloStoreTests/MissingTests.swift` (`aMissingContainerComesBack`,
+`aFolderMovedWithinTheLibraryIsFollowed`, `aRowAReadBeforeTheFixLeftIsForgotten`,
+`aWalkNotAppliedJudgesNothing`). The tick's five minutes, and different libraries walking
+independently, are pinned by nothing yet.

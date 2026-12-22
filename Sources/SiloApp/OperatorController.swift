@@ -104,6 +104,16 @@ package struct OperatorController {
         try await libraries.remove(library)
     }
 
+    /// Forgets a container the library's walk no longer reaches, with what is missing beneath it.
+    @Operation
+    @ResponseStatus(.noContent)
+    @ErrorResponse(NoSuchLibrary.self, .notFound)
+    @ErrorResponse(NoSuchContainer.self, .notFound)
+    @ErrorResponse(NotMissing.self, .conflict, { _ in Components.Schemas.Problem(detail: "it is not missing") })
+    package func forgetMissing(@Path library: String, @Path id: String) async throws {
+        try await libraries.forgetMissing(id, in: library)
+    }
+
     /// Names the library's standard, or clears it: written through to `settings.json` at once, so
     /// the next application that names no ruleset takes it.
     @Operation
@@ -142,6 +152,8 @@ package struct OperatorController {
                 read: report.read,
                 unchanged: report.unchanged,
                 removed: report.removed,
+                missing: report.missing,
+                found: report.found,
                 findings: report.findings.map(Mapping.finding)
             )
         )

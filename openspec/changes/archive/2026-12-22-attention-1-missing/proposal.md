@@ -9,8 +9,9 @@ path now holds another container's sidecar is never removed. Proposal:
 [0025-attention](../../../Proposals/Attention.md). Tracking issue: silo-server#260.
 
 ## What Changes
-- A walk judges a container missing by its id: `gone` when no sidecar is at its last path,
-  `unreached` when its sidecar is there and nothing names it. A walk not applied judges nothing.
+- A walk judges a container missing by its id: `unreached` when the container above it is missing
+  or its sidecar is there and nothing names it, and `gone` otherwise. A walk not applied judges
+  nothing.
 - A missing container's last reading is kept in a store in the state directory, outside the index.
 - A container whose last path holds a sidecar naming another container is forgotten by the walk, as
   #259 forgets it at the read.

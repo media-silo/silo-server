@@ -16,6 +16,7 @@ public enum AttributionAge {
             else { return nil }
             return Finding(
                 .warning,
+                kind: .attributionExpired,
                 path: sidecar,
                 "\(attribution.subject) was read from \(attribution.provider) on \(attribution.read), "
                     + "more than \(months) months ago, longer than its terms let it be kept"

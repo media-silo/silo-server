@@ -378,6 +378,36 @@ paths:
         "404":
           description: No such library.
 
+  /libraries/{library}/missing/{id}:
+    delete:
+      operationId: forgetMissing
+      summary: Forget a missing container, with what is missing beneath it
+      description: >
+        A container the library's walk no longer reaches is kept and marked missing until a walk
+        reaches it again or the operator forgets it here. Forgetting it forgets the containers missing
+        beneath it because it is; one beneath it that is not missing is kept. Nothing on disk is
+        touched. A container the silo forgot in the last thirty days is answered 204, so a forget sent
+        again is answered as the first was. Operator only.
+      tags: [Libraries]
+      security:
+        - operator: []
+      parameters:
+        - $ref: "#/components/parameters/Library"
+        - $ref: "#/components/parameters/ContainerID"
+      responses:
+        "204":
+          description: Forgotten, or forgotten already within the last thirty days.
+        "401":
+          $ref: "#/components/responses/Unauthorised"
+        "404":
+          description: No such library, or no such container in it, and none the silo forgot in the last thirty days.
+        "409":
+          description: The library's last walk reached the container; it is not missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+
   /libraries/{library}/scan:
     get:
       operationId: lastWalk
@@ -737,6 +767,7 @@ paths:
           required: false
           schema:
             type: string
+        - $ref: "#/components/parameters/IncludeMissing"
       responses:
         "200":
           description: The roots.
@@ -766,6 +797,7 @@ paths:
             the silo does not choose a presentation for a client.
           schema:
             type: string
+        - $ref: "#/components/parameters/IncludeMissing"
       responses:
         "200":
           description: The container.
@@ -792,6 +824,7 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: "#/components/parameters/IncludeMissing"
       responses:
         "200":
           description: The containers that carry the reference, directly or through an item.
@@ -814,6 +847,7 @@ paths:
           schema:
             type: string
             minLength: 1
+        - $ref: "#/components/parameters/IncludeMissing"
       responses:
         "200":
           description: The hits.
@@ -2102,6 +2136,17 @@ components:
       required: true
       schema:
         type: string
+    IncludeMissing:
+      name: missing
+      in: query
+      required: false
+      description: >
+        `include` lists containers a walk no longer reaches, each with `missing`; without it they are
+        left out, since a client has nothing to play in one. Read by id, a missing container answers
+        whatever this says.
+      schema:
+        type: string
+        enum: [include]
     ContainerID:
       name: id
       in: path
@@ -2363,7 +2408,7 @@ components:
 
     ScanReport:
       type: object
-      required: [read, unchanged, removed, findings]
+      required: [read, unchanged, removed, missing, found, findings]
       properties:
         read:
           type: integer
@@ -2371,6 +2416,13 @@ components:
           type: integer
         removed:
           type: integer
+          description: The containers forgotten, their last path now holding another container's sidecar.
+        missing:
+          type: integer
+          description: The containers this walk first judged missing.
+        found:
+          type: integer
+          description: The containers missing before this walk that it reached.
         findings:
           type: array
           items:
@@ -2383,10 +2435,36 @@ components:
         severity:
           type: string
           enum: [error, warning]
+        kind:
+          type: string
+          description: What a walk's finding is, from a fixed list; absent from a placement's or a check's.
+          enum: [unreadable, unreferenced, unexpectedChild, childEscapes, childNotThere, filedTwice, layoutName, attributionExpired, artwork, invalid, notApplied]
         path:
           type: string
+        container:
+          type: string
+          description: The container the finding is about, when the walk knows it.
         text:
           type: string
+
+    Missing:
+      type: object
+      description: A container a walk no longer reaches, kept as it was last read.
+      required: [reason, since, path]
+      properties:
+        reason:
+          type: string
+          description: >
+            `gone` when no sidecar is at its last path; `unreached` when a container above it is
+            missing, or its sidecar is there and nothing the walk reached names it.
+          enum: [gone, unreached]
+        since:
+          type: string
+          format: date-time
+          description: When a walk first missed it.
+        path:
+          type: string
+          description: Its sidecar, relative to the library root, as it was last read.
 
     OutOfDateReport:
       type: object
@@ -3185,7 +3263,11 @@ components:
           type: string
         hasChildren:
           type: boolean
-          description: Whether the container's library holds any container beneath it, listed or not.
+          description: >
+            Whether the container's library holds any container beneath it, listed or not; a missing
+            one counts only where missing containers are listed.
+        missing:
+          $ref: "#/components/schemas/Missing"
 
     Container:
       type: object
@@ -3224,6 +3306,8 @@ components:
           type: boolean
         parent:
           type: string
+        missing:
+          $ref: "#/components/schemas/Missing"
         defaultAlternative:
           type: string
         alternatives:
@@ -3306,6 +3390,8 @@ components:
             enum: [poster, fanart, banner, logo, thumb]
         container:
           $ref: "#/components/schemas/Container"
+        missing:
+          $ref: "#/components/schemas/Missing"
         declined:
           type: array
           description: >

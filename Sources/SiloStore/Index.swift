@@ -8,9 +8,11 @@ import SiloLibrary
 import SmdKit
 import SmdSidecar
 
-/// The index: what the silo answers requests from. A SQLite file, derived from the sidecars and
-/// rebuilt from them, holding nothing they do not. `Silo.md`, *The index*: a cache, and the file
-/// can be thrown away.
+/// The index: what the silo answers requests from. A SQLite file, derived from the sidecars and from
+/// the records of what is missing, and rebuilt from them, holding nothing they do not. `Silo.md`, *The
+/// index*: a cache, and the file can be thrown away. A container a walk no longer reaches is kept
+/// with its rows and marked missing, until a walk reaches it again or the operator forgets it.
+/// `Attention.md`.
 ///
 /// One row per container, item, presentation and external reference, and one per sidecar with
 /// the modification time and size the next scan compares against. The container row also keeps
@@ -20,18 +22,25 @@ import SmdSidecar
 /// A value: its only state is the handle to the queue, which serialises access itself, so there
 /// is nothing here for identity to protect.
 public struct Index: Sendable {
-    private let queue: DatabaseQueue
+    /// Internal, so that the extensions in other files write in the same queue.
+    let queue: DatabaseQueue
+    /// The last readings of the containers a walk judged missing, kept outside this file so that a
+    /// rebuilt index holds them again.
+    public let missingStore: MissingStore
 
     /// What this index's tables are, and what is derived into them, as a number SQLite keeps in the
     /// file's `user_version`. Raised whenever either changes — a table's columns or keys, or how a
     /// presentation's id is formed — so a file another version made is emptied on opening and the
     /// boot's walk fills it again from the sidecars, rather than every write to it failing. 2 is the
     /// index keyed by library, with presentations named for what they are; 3 adds each container's
-    /// first date, for the summaries a parent's children are served as.
-    static let version = 3
+    /// first date, for the summaries a parent's children are served as; 4 adds the containers a walk
+    /// judged missing.
+    static let version = 4
 
-    /// Opens or creates the index at `url`; `nil` keeps it in memory, for tests.
-    public init(at url: URL?) throws {
+    /// Opens or creates the index at `url`; `nil` keeps it in memory, for tests. `missing` keeps the
+    /// last readings of missing containers, which the index is derived from with the sidecars.
+    public init(at url: URL?, missing: MissingStore = MissingStore()) throws {
+        missingStore = missing
         // Wait on a lock rather than fail: the operator's command line and the silo may open one
         // index file, and a scan holds it for a moment.
         var configuration = GRDB.Configuration()
@@ -142,16 +151,43 @@ public struct Index: Sendable {
                 table.primaryKey(["library", "path"])
             }
         }
+        // A container a walk no longer reaches, kept with its rows and marked: forgotten with its
+        // container, and so whenever a read of a sidecar replaces the container's rows.
+        migrator.registerMigration("v2") { db in
+            try db.create(table: "missing") { table in
+                table.column("library", .text).notNull()
+                table.column("id", .text).notNull()
+                table.column("reason", .text).notNull()
+                table.column("since", .datetime).notNull()
+                table.column("path", .text).notNull()
+                table.primaryKey(["library", "id"])
+                table.foreignKey(
+                    ["library", "id"],
+                    references: "container",
+                    columns: ["library", "id"],
+                    onDelete: .cascade
+                )
+            }
+        }
         return migrator
     }
 
     // MARK: - Reading
 
-    public func roots(in library: String? = nil, listedOnly: Bool = true) throws -> [IndexedContainer] {
+    /// What leaves out a missing container, as SQL on a query of `container`.
+    static let notMissing =
+        "NOT EXISTS (SELECT 1 FROM missing WHERE missing.library = container.library AND missing.id = container.id)"
+
+    public func roots(
+        in library: String? = nil,
+        listedOnly: Bool = true,
+        includeMissing: Bool = true
+    ) throws -> [IndexedContainer] {
         try queue.read { db in
             var request = IndexedContainer.filter(Column("parent") == nil).order(Column("displayTitle"))
             if let library { request = request.filter(Column("library") == library) }
             if listedOnly { request = request.filter(Column("listed") == true) }
+            if !includeMissing { request = request.filter(sql: Self.notMissing) }
             return try request.fetchAll(db)
         }
     }
@@ -175,7 +211,11 @@ public struct Index: Sendable {
 
     /// The containers beneath one, in the order its sequences and then its extras first name them, which
     /// is the order their folders are numbered in. One it does not name comes after those, by title.
-    public func children(of id: ContainerID, in library: String) throws -> [IndexedContainer] {
+    public func children(
+        of id: ContainerID,
+        in library: String,
+        includeMissing: Bool = true
+    ) throws -> [IndexedContainer] {
         try queue.read { db in
             try IndexedContainer.fetchAll(
                 db,
@@ -187,6 +227,7 @@ public struct Index: Sendable {
                         GROUP BY childContainer
                     ) AS named ON named.childContainer = container.id
                     WHERE container.library = :library AND container.parent = :parent
+                    \(includeMissing ? "" : "AND \(Self.notMissing)")
                     ORDER BY named.place IS NULL, named.place, container.displayTitle
                     """,
                 arguments: ["library": library, "parent": id.value]
@@ -197,15 +238,21 @@ public struct Index: Sendable {
     /// These containers as summaries, in their order: each with whether its library holds any container
     /// beneath it. That is asked of the rows rather than kept on them, so a child gained or lost needs
     /// nothing written to its parent.
-    public func summaries(of containers: [IndexedContainer]) throws -> [IndexedSummary] {
+    /// A missing child counts only where missing containers are listed.
+    public func summaries(of containers: [IndexedContainer], includeMissing: Bool = true) throws -> [IndexedSummary] {
         try queue.read { db in
             let held = try db.cachedStatement(
-                sql: "SELECT EXISTS (SELECT 1 FROM container WHERE library = ? AND parent = ?)"
+                sql: """
+                    SELECT EXISTS (SELECT 1 FROM container WHERE library = ? AND parent = ?
+                    \(includeMissing ? "" : "AND \(Self.notMissing)"))
+                    """
             )
+            let missing = try db.cachedStatement(sql: "SELECT * FROM missing WHERE library = ? AND id = ?")
             return try containers.map { container in
                 IndexedSummary(
                     container: container,
-                    hasChildren: try Bool.fetchOne(held, arguments: [container.library, container.id]) ?? false
+                    hasChildren: try Bool.fetchOne(held, arguments: [container.library, container.id]) ?? false,
+                    missing: try IndexedMissing.fetchOne(missing, arguments: [container.library, container.id])
                 )
             }
         }
@@ -234,12 +281,13 @@ public struct Index: Sendable {
 
     /// Containers a provider's id names, directly or through one of their items: once for each library
     /// that holds one.
-    public func lookup(provider: Provider, value: String) throws -> [IndexedContainer] {
+    public func lookup(provider: Provider, value: String, includeMissing: Bool = true) throws -> [IndexedContainer] {
         try queue.read { db in
             try IndexedContainer.fetchAll(
                 db,
                 sql: """
                     SELECT * FROM container WHERE (library, id) IN (SELECT library, container FROM externalRef WHERE provider = ? AND value = ?)
+                    \(includeMissing ? "" : "AND \(Self.notMissing)")
                     ORDER BY displayTitle, library
                     """,
                 arguments: [provider.rawValue, value]
@@ -249,17 +297,20 @@ public struct Index: Sendable {
 
     /// Containers and items whose title contains the text, case-insensitively. A container in several
     /// libraries is one hit, since a hit names the container and not where it is held.
-    public func search(_ text: String, limit: Int = 50) throws -> [SearchHit] {
+    public func search(_ text: String, limit: Int = 50, includeMissing: Bool = true) throws -> [SearchHit] {
         let pattern = "%\(text.replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_"))%"
         return try queue.read { db in
-            let containers =
-                try IndexedContainer
-                .filter(sql: "displayTitle LIKE ? ESCAPE '\\'", arguments: [pattern])
-                .order(Column("displayTitle")).limit(limit).fetchAll(db)
-            let items =
-                try IndexedItem
-                .filter(sql: "title LIKE ? ESCAPE '\\'", arguments: [pattern])
-                .order(Column("title")).limit(limit).fetchAll(db)
+            var containerRequest = IndexedContainer.filter(sql: "displayTitle LIKE ? ESCAPE '\\'", arguments: [pattern])
+            if !includeMissing { containerRequest = containerRequest.filter(sql: Self.notMissing) }
+            let containers = try containerRequest.order(Column("displayTitle")).limit(limit).fetchAll(db)
+            var itemRequest = IndexedItem.filter(sql: "title LIKE ? ESCAPE '\\'", arguments: [pattern])
+            if !includeMissing {
+                itemRequest = itemRequest.filter(
+                    sql:
+                        "NOT EXISTS (SELECT 1 FROM missing WHERE missing.library = item.library AND missing.id = item.container)"
+                )
+            }
+            let items = try itemRequest.order(Column("title")).limit(limit).fetchAll(db)
             var seen: Set<SearchHit> = []
             return
                 (containers.map { SearchHit(container: $0.id, item: nil, title: $0.displayTitle) }
@@ -284,11 +335,14 @@ public struct Index: Sendable {
     /// Holds one sidecar's read in place of what the index held for its container and its path. A
     /// sidecar that named another container when last read, its id changed by hand where it stands,
     /// takes that container's row with it, unless the row is now another folder's, as `remove` keeps it.
-    func store(_ entry: IndexEntry) throws {
+    func store(_ entry: IndexEntry, recordingSidecar: Bool = true) throws {
         try queue.write { db in
-            if let was = try IndexedSidecar.filter(
-                Column("library") == entry.sidecar.library && Column("path") == entry.sidecar.path
-            ).fetchOne(db), was.container != entry.container.id {
+            // Only a read of the sidecar at the path says what the path holds now.
+            if recordingSidecar,
+                let was = try IndexedSidecar.filter(
+                    Column("library") == entry.sidecar.library && Column("path") == entry.sidecar.path
+                ).fetchOne(db), was.container != entry.container.id
+            {
                 try IndexedContainer.filter(
                     Column("library") == entry.container.library && Column("id") == was.container
                         && Column("folder") == entry.container.folder
@@ -299,6 +353,7 @@ public struct Index: Sendable {
             for item in entry.items { try item.insert(db) }
             for presentation in entry.presentations { try presentation.insert(db) }
             for ref in entry.externalRefs { try ref.insert(db) }
+            guard recordingSidecar else { return }
             try IndexedSidecar.filter(
                 Column("library") == entry.sidecar.library && Column("path") == entry.sidecar.path
             ).deleteAll(db)
@@ -332,6 +387,7 @@ public struct Index: Sendable {
             try IndexedContainer.filter(Column("library") == library).deleteAll(db)
             try IndexedSidecar.filter(Column("library") == library).deleteAll(db)
         }
+        try missingStore.forget(library: library)
     }
 
     func setParent(_ parent: ContainerID?, of child: ContainerID, in library: String) throws {
@@ -382,7 +438,33 @@ public struct IndexedSummary: Hashable, Sendable {
     public var container: IndexedContainer
     /// Whether the container's library holds any container beneath it, listed or not.
     public var hasChildren: Bool
+    /// Why and since when the container is missing, when it is.
+    public var missing: IndexedMissing?
 }
+
+/// A container a walk no longer reaches: kept, and marked.
+public struct IndexedMissing: Codable, Hashable, Sendable, FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "missing"
+
+    public var library: String
+    public var id: String
+    /// A `MissingReason`.
+    public var reason: String
+    /// When a walk first missed it.
+    public var since: Date
+    /// Its sidecar, relative to the library root, as it was last read.
+    public var path: String
+}
+
+/// Where a container is held, without its sidecar's bytes.
+struct IndexedPlace: Codable, Hashable, Sendable, FetchableRecord {
+    var id: String
+    var folder: String
+    var parent: String?
+}
+
+/// A container asked to be forgotten as missing that the walk reached.
+public struct ContainerNotMissing: Error, Hashable, Sendable {}
 
 public struct IndexedItem: Codable, Hashable, Sendable, FetchableRecord, PersistableRecord {
     public static let databaseTableName = "item"

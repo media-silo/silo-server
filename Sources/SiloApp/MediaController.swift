@@ -26,7 +26,8 @@ package struct MediaController {
     }
 
     /// Direct play, with `Range`, through the same response every node serves its files with. A
-    /// presentation of an unavailable library is 503 — not now, rather than the 404 of not ever. A
+    /// presentation of an unavailable library, or of a missing container, is 503 — not now, rather than
+    /// the 404 of not ever. A
     /// file found gone re-reads its container before the 404, so the deletion is noticed at once.
     @Get("/media/{presentation}")
     @RawRoute
@@ -42,7 +43,11 @@ package struct MediaController {
             try await responseSender.sendAndFinish(HTTPResponse(status: .notFound))
             return
         }
-        guard try await libraries.reach(library) else {
+        // A presentation of a container the walk no longer reaches is not there now, as an unavailable
+        // library's is not, and is not refreshed: the walk judged its container.
+        guard try await libraries.reach(library),
+            try ContainerID(presentation.container).flatMap({ try index.missing($0, in: library.id) }) == nil
+        else {
             try await responseSender.sendAndFinish(HTTPResponse(status: .serviceUnavailable))
             return
         }

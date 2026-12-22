@@ -248,18 +248,23 @@ struct IndexTests {
         #expect(refreshed.read == 1)
         #expect(try index.presentations(of: Self.serial.id, in: "main").count == 3)
 
-        // A container that disappears is forgotten, and an abandoned sidecar is reported.
+        // A container that disappears is kept as missing, with what is beneath it, and an abandoned
+        // sidecar is reported.
         let seasonFolder = sandbox.library.root.appendingPathComponent("Doctor Who (1963)/01 - Season 13")
         try FileManager.default.removeItem(at: seasonFolder.appendingPathComponent("container.smd"))
         let gone = try Indexer.scan(sandbox.library, into: index)
-        #expect(gone.removed == 2)
+        #expect(gone.removed == 0)
+        #expect(gone.missing == 2)
         #expect(
             gone.findings.map(\.description) == [
                 "error: Doctor Who (1963)/container.smd: child 0000000000000002 is at \"01 - Season 13/container.smd\", which does not exist",
                 "warning: Doctor Who (1963)/01 - Season 13/01 - Pyramids of Mars/container.smd: a sidecar nothing references",
             ]
         )
-        #expect(try index.count() == (containers: 1, presentations: 0))
+        #expect(try index.count() == (containers: 3, presentations: 3), "the serial keeps its three")
+        #expect(try index.missing(Self.season.id, in: "main")?.reason == "gone")
+        #expect(try index.missing(Self.serial.id, in: "main")?.reason == "unreached")
+        #expect(try index.missing(Self.series.id, in: "main") == nil)
     }
 
     /// A sidecar whose container is given a new id where it stands, and whose parent names the new id,
@@ -293,7 +298,8 @@ struct IndexTests {
     }
 
     /// One container filed in two libraries is held twice, each as its own library's sidecar says, and
-    /// removing one library's sidecar leaves the other's container and presentations.
+    /// removing one library's sidecar leaves the other's container and presentations, and keeps the
+    /// first's as missing.
     @Test func aContainerInTwoLibrariesIsHeldForEach() throws {
         let sandbox = try Sandbox()
         defer { sandbox.remove() }
@@ -311,9 +317,13 @@ struct IndexTests {
         #expect(try index.search("behind").count == 1, "a hit names the container, once")
 
         try FileManager.default.removeItem(at: sandbox.library.root.appendingPathComponent("Behind the Sofa"))
-        #expect(try Indexer.scan(sandbox.library, into: index).removed == 1)
+        let after = try Indexer.scan(sandbox.library, into: index)
+        #expect(after.removed == 0)
+        #expect(after.missing == 1)
         #expect(try Indexer.scan(other, into: index).unchanged == 1)
-        #expect(try index.containers(Self.unlisted.id).map(\.library) == ["4k"])
+        #expect(try index.containers(Self.unlisted.id).map(\.library).sorted() == ["4k", "main"])
+        #expect(try index.missing(Self.unlisted.id, in: "main")?.reason == "gone")
+        #expect(try index.missing(Self.unlisted.id, in: "4k") == nil)
         #expect(try index.presentations(of: Self.unlisted.id, in: "4k").map(\.file) == ["Pyramids of Mars - hdr.mkv"])
     }
 

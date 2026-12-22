@@ -1332,8 +1332,9 @@ struct ServerTests {
         }
     }
 
-    /// A file found gone re-reads its container before the 404, so a deletion is noticed the first
-    /// time anyone trips over it rather than at the next tick.
+    /// A file found gone re-reads its container before the 404, so a file moved is found the first
+    /// time anyone trips over it. A container whose sidecar went with it is kept, for the walk to judge
+    /// missing.
     @Test func aMissingFileRefreshesItsContainer() async throws {
         try await withClient { client in
             let film = try await client.get("/v1/containers/\(Fixture.brief.id)")
@@ -1345,8 +1346,8 @@ struct ServerTests {
             try FileManager.default.removeItem(at: folder)
             #expect(try await client.get("/v1/media/\(id)").status == 404)
             #expect(
-                try await client.get("/v1/containers/\(Fixture.brief.id)").status == 404,
-                "the container is forgotten at once"
+                try await client.get("/v1/containers/\(Fixture.brief.id)").status == 200,
+                "the container is kept until the walk judges it"
             )
         }
     }

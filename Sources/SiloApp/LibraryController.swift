@@ -57,22 +57,31 @@ package struct LibraryController {
     }
 
     @Operation
-    package func listContainers(@Query library: String?) async throws -> [Components.Schemas.ContainerSummary] {
-        try index.summaries(of: index.roots(in: library)).map(Mapping.summary)
+    package func listContainers(
+        @Query library: String?,
+        @Query missing: Components.Parameters.IncludeMissing?
+    ) async throws -> [Components.Schemas.ContainerSummary] {
+        let included = missing == .include
+        return try index.summaries(of: index.roots(in: library, includeMissing: included), includeMissing: included)
+            .map(Mapping.summary)
     }
 
     /// A container in several libraries is answered from the first that holds it, in the order
     /// `settings.json` lists them; the answer names it.
     @Operation
     @ErrorResponse(NoSuchContainer.self, .notFound)
-    package func getContainer(@Path id: String, @Query profile: String?) async throws -> Components.Schemas.Container {
+    package func getContainer(
+        @Path id: String,
+        @Query profile: String?,
+        @Query missing: Components.Parameters.IncludeMissing?
+    ) async throws -> Components.Schemas.Container {
         guard let containerID = ContainerID(id) else { throw NoSuchContainer() }
         let held = Dictionary(
             try index.containers(containerID).map { ($0.library, $0) },
             uniquingKeysWith: { first, _ in first }
         )
         guard let row = libraries.all.lazy.compactMap({ held[$0.id] }).first else { throw NoSuchContainer() }
-        return try container(row, profile: profile)
+        return try container(row, profile: profile, includeMissing: missing == .include)
     }
 
     @Operation
@@ -101,6 +110,7 @@ package struct LibraryController {
             digest: row.digest,
             artwork: Artwork.held(in: folder).compactMap { .init(rawValue: $0) },
             container: try container(row, sidecar: sidecar, profile: nil),
+            missing: try index.missing(containerID, in: library).map(Mapping.missing),
             declined: sidecar.declined.map {
                 Components.Schemas.ExternalRef(provider: $0.provider.rawValue, value: $0.value)
             }
@@ -108,18 +118,24 @@ package struct LibraryController {
     }
 
     /// One library's row for a container as the document's container, with that library's
-    /// presentations and children.
+    /// presentations and children: within the library every child, missing or not; elsewhere a
+    /// missing child only when asked for.
     private func container(
         _ row: IndexedContainer,
         sidecar: Sidecar? = nil,
-        profile: String?
+        profile: String?,
+        includeMissing: Bool = true
     ) throws -> Components.Schemas.Container {
         let sidecar = try sidecar ?? SidecarFile.sidecar(from: row.document)
         return Mapping.container(
             row,
             sidecar: sidecar,
-            children: try index.summaries(of: index.children(of: row.containerID, in: row.library)),
+            children: try index.summaries(
+                of: index.children(of: row.containerID, in: row.library, includeMissing: includeMissing),
+                includeMissing: includeMissing
+            ),
             presentations: try index.presentations(of: row.containerID, in: row.library),
+            missing: try index.missing(row.containerID, in: row.library),
             profile: profile
         )
     }
@@ -127,15 +143,23 @@ package struct LibraryController {
     @Operation
     package func lookup(
         @Query provider: String,
-        @Query value: String
+        @Query value: String,
+        @Query missing: Components.Parameters.IncludeMissing?
     ) async throws -> [Components.Schemas.ContainerSummary] {
-        try index.summaries(of: index.lookup(provider: Provider(rawValue: provider), value: value))
-            .map(Mapping.summary)
+        let included = missing == .include
+        return try index.summaries(
+            of: index.lookup(provider: Provider(rawValue: provider), value: value, includeMissing: included),
+            includeMissing: included
+        )
+        .map(Mapping.summary)
     }
 
     @Operation
-    package func search(@Query("q") query: String) async throws -> [Components.Schemas.SearchHit] {
-        try index.search(query).map {
+    package func search(
+        @Query("q") query: String,
+        @Query missing: Components.Parameters.IncludeMissing?
+    ) async throws -> [Components.Schemas.SearchHit] {
+        try index.search(query, includeMissing: missing == .include).map {
             Components.Schemas.SearchHit(container: $0.container, item: $0.item, title: $0.title)
         }
     }
