@@ -6,7 +6,6 @@ import SiloAPI
 import SiloKit
 import SiloLibrary
 import SiloStore
-import SmdKit
 import SmdSidecar
 import Wire
 import WireMVC
