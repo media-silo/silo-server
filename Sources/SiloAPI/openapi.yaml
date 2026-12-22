@@ -408,6 +408,78 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
 
+  /libraries/{library}/attention:
+    get:
+      operationId: libraryAttention
+      summary: What the library needs, counted, and its entries a page at a time
+      description: >
+        The counts of what the silo knows the library needs: its missing containers by reason, its
+        last applied walk's findings by kind and severity, and its out-of-date presentations and those
+        still to be checked, as the out-of-date report counts them. Then the missing containers and the
+        findings as entries, each in the group of the highest container above it that is an entry of
+        the same kind, so a season missing with its episodes is one group; ordered by kind, then group,
+        then from the top of the group down. The counts do not depend on the page or on `kind`. An
+        unavailable library answers what it held when it was last walked available. The findings name
+        paths inside the library, so this is the operator's alone.
+      tags: [Libraries]
+      security:
+        - operator: []
+      parameters:
+        - $ref: "#/components/parameters/Library"
+        - $ref: "#/components/parameters/AttentionKind"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Next"
+      responses:
+        "200":
+          description: The counts, and a page of the entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Attention"
+        "400":
+          description: A cursor this silo did not give.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorised"
+        "404":
+          description: No such library.
+
+  /libraries/{library}/digests:
+    get:
+      operationId: libraryDigests
+      summary: Each container the library holds, by id, with the digest of its own document
+      description: >
+        The digest is the lowercase hex SHA-256 of the container's document as SmdKit's ContainerFile
+        writes it, which leaves out what only the library's sidecar says: presentations, attributions,
+        declined references and children's paths. It also leaves out each field the sidecar attributes
+        to a provider whose content is not CC0, which smddb never takes, and names those fields in
+        `omitted`, so that a client digesting smddb's record without them can tell whether the two
+        differ without reading either whole. Missing containers are digested as they were last read.
+        Ordered by id. Open, as the other read routes are.
+      tags: [Libraries]
+      parameters:
+        - $ref: "#/components/parameters/Library"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Next"
+      responses:
+        "200":
+          description: A page of the digests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Digests"
+        "400":
+          description: A cursor this silo did not give.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: No such library.
+
   /libraries/{library}/scan:
     get:
       operationId: lastWalk
@@ -2136,6 +2208,30 @@ components:
       required: true
       schema:
         type: string
+    AttentionKind:
+      name: kind
+      in: query
+      required: false
+      description: Only the entries of this kind.
+      schema:
+        type: string
+        enum: [missing, unreadable, unreferenced, unexpectedChild, childEscapes, childNotThere, filedTwice, layoutName, attributionExpired, artwork, invalid]
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: The most entries a page holds; 100 when absent, and at most 500.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+    Next:
+      name: next
+      in: query
+      required: false
+      description: The cursor a page's `next` gave, for the page after it.
+      schema:
+        type: string
     IncludeMissing:
       name: missing
       in: query
@@ -2465,6 +2561,113 @@ components:
         path:
           type: string
           description: Its sidecar, relative to the library root, as it was last read.
+
+    Attention:
+      type: object
+      required: [available, counts, entries]
+      properties:
+        available:
+          type: boolean
+          description: Whether the library's last walk was applied; when not, the findings are the last applied walk's.
+        walkedAt:
+          type: string
+          format: date-time
+          description: When the walk the findings are from ran; absent before the library's first applied walk.
+        counts:
+          $ref: "#/components/schemas/AttentionCounts"
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/AttentionEntry"
+        next:
+          type: string
+          description: The cursor for the following page, while there is one.
+
+    AttentionCounts:
+      type: object
+      required: [missing, findings, outOfDate, pending]
+      properties:
+        missing:
+          type: object
+          required: [gone, unreached]
+          properties:
+            gone:
+              type: integer
+            unreached:
+              type: integer
+        findings:
+          type: array
+          description: The findings of each kind and severity there are any of.
+          items:
+            type: object
+            required: [kind, severity, count]
+            properties:
+              kind:
+                type: string
+              severity:
+                type: string
+                enum: [error, warning]
+              count:
+                type: integer
+        outOfDate:
+          type: integer
+          description: Placed presentations the rules in force would make differently.
+        pending:
+          type: integer
+          description: Placed presentations not yet checked against the rules in force.
+
+    AttentionEntry:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [missing, unreadable, unreferenced, unexpectedChild, childEscapes, childNotThere, filedTwice, layoutName, attributionExpired, artwork, invalid]
+        group:
+          type: string
+          description: >
+            The highest container above the entry's that is itself an entry of the same kind, or the
+            entry's own container when none is; absent for an entry about no container.
+        container:
+          type: string
+        path:
+          type: string
+        severity:
+          type: string
+          description: A finding's.
+          enum: [error, warning]
+        text:
+          type: string
+          description: A finding's, in the walk's words.
+        missing:
+          $ref: "#/components/schemas/Missing"
+
+    Digests:
+      type: object
+      required: [containers]
+      properties:
+        containers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContainerDigest"
+        next:
+          type: string
+          description: The cursor for the following page, while there is one.
+
+    ContainerDigest:
+      type: object
+      required: [id, digest, omitted]
+      properties:
+        id:
+          type: string
+        digest:
+          type: string
+          description: The lowercase hex SHA-256 of the container's document as SmdKit's ContainerFile writes it, less what `omitted` names.
+        omitted:
+          type: array
+          description: The subjects of the fields left out, as the sidecar's attributions name them, such as `outline`.
+          items:
+            type: string
 
     OutOfDateReport:
       type: object
