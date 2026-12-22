@@ -472,6 +472,26 @@ struct ConsoleModelTests {
         )
     }
 
+    /// A Pending Actions section the operator opens stays open: for the next model, as for the next
+    /// launch, and for that library and section alone.
+    @Test func aPendingSectionLeftOpenIsOpenAtTheNextLaunch() async throws {
+        let key = ConsoleModel.openPendingSectionsKey
+        let kept = UserDefaults.standard.stringArray(forKey: key)
+        defer { UserDefaults.standard.set(kept, forKey: key) }
+        UserDefaults.standard.removeObject(forKey: key)
+
+        let (model, silo) = try await changingModel(SiloState(head: 3))
+        #expect(!model.isPendingSectionOpen("Disk", of: "films", on: silo.id), "closed until it is opened")
+        model.setPendingSection("Disk", of: "films", on: silo.id, open: true)
+        model.setPendingSection("Rules", of: "films", on: silo.id, open: true)
+        model.setPendingSection("Rules", of: "films", on: silo.id, open: false)
+
+        let (again, same) = try await changingModel(SiloState(head: 3))
+        #expect(again.isPendingSectionOpen("Disk", of: "films", on: same.id))
+        #expect(!again.isPendingSectionOpen("Rules", of: "films", on: same.id), "closed again, it is kept closed")
+        #expect(!again.isPendingSectionOpen("Disk", of: "tv", on: same.id), "another library's is its own")
+    }
+
     /// A missing container as a library's attention lists it, in the group of `group`.
     private nonisolated static func missingEntry(_ id: String, _ reason: String, in group: String) -> String {
         #"{"kind":"missing","group":"\#(group)","container":"\#(id)","path":"\#(id)/container.smd","missing":{"reason":"\#(reason)","since":"2026-12-22T10:00:00Z","path":"\#(id)/container.smd"}}"#
