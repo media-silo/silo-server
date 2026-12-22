@@ -120,3 +120,8 @@ deltas in `openspec/changes/`, as that README describes.
   `ingest`, and the operator's approval grants it; a node granted `ingest` does a producer's work —
   sources and their copies, bindings, rulesets applied, and jobs made, cancelled, retried and placed —
   with a token of its own, so a producer on another machine never holds the operator's passkey.
+- [Attention](Attention.md) — what a library needs is said in one place: a container the walk no
+  longer reaches is kept and marked missing, with why and since when, until it is found again or the
+  operator forgets it, rather than removed from the index; and the console's Out of Date section lists
+  each library's rules, its standing against smddb and its disk, each entry with the action that
+  settles it, from counts and pages the silo answers and digests the console compares with smddb.
