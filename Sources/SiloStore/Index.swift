@@ -604,13 +604,21 @@ struct IndexEntry {
                 )
                 guard ids.insert(id).inserted else {
                     findings.append(
-                        Finding(.error, "item \(item) has two presentations for the same alternative and profile")
+                        Finding(
+                            .error,
+                            kind: .invalid,
+                            "item \(item) has two presentations for the same alternative and profile"
+                        )
                     )
                     continue
                 }
                 guard files.insert(presentation.file).inserted else {
                     findings.append(
-                        Finding(.error, "item \(item): \"\(presentation.file)\" is named by another presentation")
+                        Finding(
+                            .error,
+                            kind: .invalid,
+                            "item \(item): \"\(presentation.file)\" is named by another presentation"
+                        )
                     )
                     continue
                 }

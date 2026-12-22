@@ -95,6 +95,9 @@ package final class Libraries: Sendable {
         /// Why each unavailable library is unavailable; a library not here is available.
         var unavailable: [String: LibraryUnavailable] = [:]
         var lastWalks: [String: LastWalk] = [:]
+        /// Each library's most recent walk that was applied, which its attention reads while it is
+        /// unavailable.
+        var lastApplied: [String: LastWalk] = [:]
         var lanes: [String: LibraryLane] = [:]
     }
 
@@ -266,6 +269,7 @@ package final class Libraries: Sendable {
         state.withLock { state in
             state.unavailable[id] = nil
             state.lastWalks[id] = nil
+            state.lastApplied[id] = nil
             state.lanes[id] = nil
         }
         logger.info("removed \(id); \(library.root.path) is left as it was")
@@ -439,7 +443,10 @@ package final class Libraries: Sendable {
             walk = LastWalk(walkedAt: .now, available: false, report: report)
             record(library, reason)
         }
-        state.withLock { $0.lastWalks[library.id] = walk }
+        state.withLock { state in
+            state.lastWalks[library.id] = walk
+            if walk.available { state.lastApplied[library.id] = walk }
+        }
         return walk
     }
 
@@ -457,6 +464,11 @@ package final class Libraries: Sendable {
     /// The library's most recent walk; nil for one never walked.
     package func lastWalk(of id: String) -> LastWalk? {
         state.withLock { $0.lastWalks[id] }
+    }
+
+    /// The library's most recent walk that was applied; nil for one never walked available.
+    package func lastAppliedWalk(of id: String) -> LastWalk? {
+        state.withLock { $0.lastApplied[id] }
     }
 
     /// Whether a library is available, as a request reaching for it finds it: a folder that has gone
