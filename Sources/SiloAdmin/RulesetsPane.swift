@@ -572,40 +572,9 @@ private struct ReadingView: View {
     }
 }
 
-/// Each library's out-of-date presentations as the background check has found them so far, with
-/// how many it has still to check. Nothing here makes anything again.
-struct OutOfDatePane: View {
-    let silo: AdminConsole.Silo
-    let model: ConsoleModel
-
-    var body: some View {
-        List {
-            ForEach(model.outOfDate[silo.id] ?? [], id: \.library) { library in
-                Section {
-                    if library.report.presentations.isEmpty {
-                        Text("Nothing out of date").foregroundStyle(.secondary)
-                    }
-                    ForEach(library.report.presentations, id: \.recipe) { presentation in
-                        OutOfDateRow(presentation: presentation)
-                    }
-                } header: {
-                    HStack {
-                        Text(library.library)
-                        Spacer()
-                        if library.report.pending > 0 {
-                            Text("\(library.report.pending) still to be checked")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-        }
-        .sectionPanel()
-        .task(id: silo.id) { await model.loadOutOfDate(for: silo) }
-    }
-}
-
-private struct OutOfDateRow: View {
+/// One out-of-date presentation: its container and item, the stack that made it and the one it was
+/// checked against, the streams that would change, and whether every source has a copy.
+struct OutOfDateRow: View {
     let presentation: SiloClient.OutOfDatePresentation
 
     var body: some View {

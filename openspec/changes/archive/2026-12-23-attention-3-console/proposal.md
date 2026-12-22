@@ -16,5 +16,6 @@ on each container, and its walk's findings only on the container they are about.
 
 ## Impact
 - Renamed and modified: the console shows a library's out-of-date presentations.
-- Modified: the console reads smddb from a clone. The label of a missing container went ahead in
+- Modified: the console reads smddb from a clone; a library's containers are digested, each with its
+  title and parent. The label of a missing container went ahead in
   attention-3-missing-label.

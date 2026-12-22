@@ -354,7 +354,7 @@ struct ConsoleModelTests {
         )
         #expect(state.checks.withLock { $0 } == 2, "the first draft, then only the text the typing stopped on")
 
-        model.section = .outOfDate
+        model.section = .pending
         model.section = .rulesets
         await model.refresh()
         #expect(
@@ -470,6 +470,100 @@ struct ConsoleModelTests {
             model.containerRoots[silo.id]?["films"]?.map(\.displayTitle) == ["Alien (1997)"],
             "and the containers at the top of each library"
         )
+    }
+
+    /// A missing container as a library's attention lists it, in the group of `group`.
+    private nonisolated static func missingEntry(_ id: String, _ reason: String, in group: String) -> String {
+        #"{"kind":"missing","group":"\#(group)","container":"\#(id)","path":"\#(id)/container.smd","missing":{"reason":"\#(reason)","since":"2026-12-22T10:00:00Z","path":"\#(id)/container.smd"}}"#
+    }
+
+    /// Pending Actions is read when its section opens: each library counted, its attention read on a
+    /// page at a time; a season missing with its episodes is one entry, forgotten whole once the
+    /// operator confirms forgetting all four, and the library read again after.
+    @Test func pendingActionsAreCountedPagedAndAMissingGroupForgottenWhole() async throws {
+        let (model, silo) = try await changingModel(SiloState(head: 3))
+        let season = "00000000000000a1"
+        let episodes = ["00000000000000a2", "00000000000000a3", "00000000000000a4"]
+        let forgotten = Mutex<[String]>([])
+        let others = Self.changingSilo(SiloState(head: 3))
+        Stub.handler.withLock {
+            $0 = { request in
+                let url = request.url
+                let query = url?.query ?? ""
+                switch (request.httpMethod ?? "GET", url?.path ?? "") {
+                case ("GET", "/v1/libraries/films/out-of-date"):
+                    return (200, Data(#"{"presentations":[],"pending":12,"placedWithoutJob":0}"#.utf8))
+                case ("GET", "/v1/libraries/films/attention"):
+                    guard forgotten.withLock({ $0.isEmpty }) else {
+                        return (
+                            200,
+                            Data(
+                                #"{"available":true,"counts":{"missing":{"gone":0,"unreached":0},"findings":[],"outOfDate":0,"pending":12},"entries":[]}"#
+                                    .utf8
+                            )
+                        )
+                    }
+                    let counts = #"{"missing":{"gone":1,"unreached":3},"findings":[],"outOfDate":0,"pending":12}"#
+                    let page =
+                        query.contains("next=")
+                        ? episodes[1...].map { Self.missingEntry($0, "unreached", in: season) }
+                        : [
+                            Self.missingEntry(season, "gone", in: season),
+                            Self.missingEntry(episodes[0], "unreached", in: season),
+                        ]
+                    let next = query.contains("next=") ? "" : #","next":"more""#
+                    return (
+                        200,
+                        Data(
+                            #"{"available":true,"counts":\#(counts),"entries":[\#(page.joined(separator: ","))]\#(next)}"#
+                                .utf8
+                        )
+                    )
+                case ("GET", "/v1/libraries/films/digests"):
+                    let titled =
+                        [(season, "Season 1", nil)] + episodes.enumerated().map { ($1, "Part \($0 + 1)", season) }
+                    let containers = titled.map { id, title, parent in
+                        let parent = parent.map { #","parent":"\#($0)""# } ?? ""
+                        return #"{"id":"\#(id)","displayTitle":"\#(title)"\#(parent),"digest":"d","omitted":[]}"#
+                    }
+                    return (200, Data(#"{"containers":[\#(containers.joined(separator: ","))]}"#.utf8))
+                case ("DELETE", let path) where path.hasPrefix("/v1/libraries/films/missing/"):
+                    forgotten.withLock { $0.append(String(path.split(separator: "/").last ?? "")) }
+                    return (204, Data())
+                default: return others(request)
+                }
+            }
+        }
+
+        #expect(model.pendingActions[silo.id] == nil, "nothing read while the section is closed")
+        model.section = .pending
+        await model.refresh()
+        let films = try #require(model.pendingActions[silo.id]?.first)
+        #expect(films.library == "films")
+        #expect(films.pending.outOfDate.pending == 12, "twelve still to be checked")
+        #expect(films.disk == 4 && films.count == 4, "counted beside the library before its entries are read")
+        #expect(films.entries.count == 2 && films.next == "more")
+
+        await model.loadMoreAttention(of: "films", on: silo)
+        let read = try #require(model.pendingActions[silo.id]?.first)
+        #expect(read.entries.count == 4 && read.next == nil, "the next page, as the operator scrolls")
+        await model.refresh()
+        #expect(
+            model.pendingActions[silo.id]?.first?.entries.count == 4,
+            "read again at the refresh, unchanged, it keeps the pages scrolled through"
+        )
+        let groups = AdminConsole.diskGroups(of: read.entries)
+        #expect(groups.count == 1, "the season and its episodes, one entry")
+        let names = groups[0].items.compactMap(\.container).map { read.pending.titles[$0] ?? $0 }
+        #expect(names == ["Season 1", "Part 1", "Part 2", "Part 3"])
+        #expect(
+            ContainerDetail.forgetMessage(names).contains("the 3 missing beneath it: Part 1, Part 2, Part 3"),
+            "the confirmation names all four"
+        )
+
+        await model.forgetMissingGroup(season, in: "films", on: silo)
+        #expect(forgotten.withLock { $0 } == [season], "the season alone is asked, and those beneath it go with it")
+        #expect(model.pendingActions[silo.id]?.first?.disk == 0, "and the library is read again")
     }
 
     /// A container's summary as a list gives it, and its own reading, for `renamingSilo`.

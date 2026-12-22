@@ -200,7 +200,7 @@ private struct ContainerNode: View {
 }
 
 /// *Missing*, beside a container in the tree the library's walk no longer reaches.
-private struct MissingBadge: View {
+struct MissingBadge: View {
     let missing: SiloClient.Missing
 
     var body: some View {
@@ -215,7 +215,7 @@ private struct MissingBadge: View {
 }
 
 /// Why a container is missing, since when, and where it was, above what the console last read of it.
-private struct MissingBanner: View {
+struct MissingBanner: View {
     let missing: SiloClient.Missing
 
     static func reason(of missing: SiloClient.Missing) -> String {

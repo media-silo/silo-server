@@ -2656,10 +2656,16 @@ components:
 
     ContainerDigest:
       type: object
-      required: [id, digest, omitted]
+      required: [id, displayTitle, digest, omitted]
       properties:
         id:
           type: string
+        displayTitle:
+          type: string
+          description: The container's title as a list shows it, so a client can name it without reading it.
+        parent:
+          type: string
+          description: The container above it in the library, when there is one.
         digest:
           type: string
           description: The lowercase hex SHA-256 of the container's document as SmdKit's ContainerFile writes it, less what `omitted` names.

@@ -17,10 +17,11 @@ section's entries beside the library and the section's own name.
   container and item, the stack that made it and the stack it was checked against, the streams that
   would change from what to what, and whether every source of its binding has a copy — grouped by
   the container at the top of the library they are under, and how many of the library's presentations
-  are still to be checked. An entry SHALL open its container. The section SHALL make nothing again.
+  are still to be checked. Each group SHALL open its container. The section SHALL make nothing again.
 - **smddb:** the containers the library holds whose ids the console's clone of smddb does not hold,
-  each offered to be proposed, and those whose digests differ from smddb's record, each offered to be
-  compared, then taken from smddb or proposed. A field smddb never takes SHALL be no difference. With no clone named, the section SHALL say so, as the
+  grouped under the highest of them above each and offered to be proposed, as proposing that one
+  proposes those beneath it; and those whose digests differ from smddb's record, each offered to be
+  compared in the library, where it is then taken from smddb or proposed. A field smddb never takes SHALL be no difference. With no clone named, the section SHALL say so, as the
   smddb actions do.
 - **Disk:** the library's attention as the silo answers it — its missing containers, each offered to
   be forgotten or opened in the tree, and its last walk's findings by kind, each with its kind's
@@ -29,9 +30,11 @@ section's entries beside the library and the section's own name.
   SHALL be one entry, its action taken for the whole group, as forgetting a missing season forgets
   the episodes missing beneath it.
 
-The section SHALL read the silo's counts first and its entries a page at a time, as the operator
-opens a section and scrolls it. Forgetting a container SHALL be confirmed by the operator, naming the
-containers it forgets.
+The section SHALL read, when it opens and at the console's cadence while it is open, each library's
+out-of-date report, its digests and its attention's counts with the first page of its entries, and
+SHALL read the rest of the entries a page at a time as the operator scrolls to them; a group read
+across two pages SHALL be one entry. The section's own name SHALL count what every library needs.
+Forgetting a container SHALL be confirmed by the operator, naming the containers it forgets.
 
 #### Scenario: a check under way
 - **WHEN** the silo's background check has twelve presentations still to check in a library
@@ -49,9 +52,12 @@ containers it forgets.
 - **THEN** the library's smddb section lists it, offered to be proposed
 
 Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
-(`eachLibrarysOutOfDateIsReadWithWhatIsStillToCheck`), `Tests/SiloTests/CheckTests.swift`
-(`aDraftsImpactIsWhatTheCheckFindsOnceItIsInForce`). The smddb and disk sections, their actions, the
-grouping and the paging are pinned by nothing yet.
+(`eachLibrarysOutOfDateIsReadWithWhatIsStillToCheck`,
+`eachLibrarysPendingActionsAreReadAndComparedWithSmddbByDigest`),
+`Tests/SiloAdminTests/ConsoleModelTests.swift` (`pendingActionsAreCountedPagedAndAMissingGroupForgottenWhole`),
+`Tests/SiloTests/CheckTests.swift` (`aDraftsImpactIsWhatTheCheckFindsOnceItIsInForce`). The pane
+itself, and the actions that hand over to the Libraries section, are pinned by nothing yet, as the
+rest of the shell is.
 
 ### Requirement: The console reads smddb from a clone on this Mac, and never commits to it
 SiloAdmin's settings SHALL name a folder on this Mac as a clone of smddb's data repository, and
@@ -87,5 +93,5 @@ read in full only the containers whose digests differ, to say how they differ.
 - **THEN** the console reads the library's digests and those three containers, and no other
 
 Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
-(`aLibrarysContainersStandAgainstSmddb`). The setting and the reading again are pinned by nothing
-yet, as the rest of the shell is, and so is the comparison by digest.
+(`aLibrarysContainersStandAgainstSmddb`, `eachLibrarysPendingActionsAreReadAndComparedWithSmddbByDigest`).
+The setting and the reading again are pinned by nothing yet, as the rest of the shell is.

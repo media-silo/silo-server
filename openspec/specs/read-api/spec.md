@@ -1196,12 +1196,14 @@ The season scenario is pinned over the entries the route answers from, not over 
 
 ### Requirement: A library's containers are digested
 `GET /v1/libraries/{library}/digests` SHALL answer 200 with each container the library holds, missing
-or not, as its `id` and `digest`: the lowercase hex SHA-256 of the container's own document as
+or not, as its `id`, its `displayTitle`, the container above it as `parent` when there is one,
+and its `digest`: the lowercase hex SHA-256 of the container's own document as
 SmdKit's `ContainerFile` writes it, without what only the library's sidecar says, such as its
 presentations, its attributions, its declined refs and its children's paths, and without each field
 the sidecar attributes to a provider whose content is not CC0, which smddb never takes; and `omitted`,
 the subjects of the fields it left out, as the sidecar's attributions name them. Two containers with
-the same fields, less the same omitted ones, SHALL have the same digest wherever they are written. The answer SHALL be ordered by id
+the same fields, less the same omitted ones, SHALL have the same digest wherever they are written, the
+silo and the console computing it by the one formula in SiloKit. The answer SHALL be ordered by id
 and paged as the attention is, by `limit` and `next`; a container whose last reading no longer parses
 SHALL be left out. A library the silo does not serve SHALL be 404, and a cursor it did not give 400.
 This is a read route, and SHALL answer without a token.
