@@ -3499,7 +3499,7 @@ extension ServerTests {
     struct CreditedRead: Decodable {
         struct Participant: Decodable, Equatable {
             var name: String
-            var role: String?
+            var roles: [String]
             var externalRefs: [RefJSON]
         }
         struct Child: Decodable, Equatable {
@@ -3552,11 +3552,11 @@ extension ServerTests {
             type: .episode,
             title: Title(title)!,
             premiered: CalendarDate(premiered),
-            cast: [Participant(name: "Diego Luna", role: "Cassian Andor")],
+            cast: [Participant(name: "Diego Luna", roles: ["Cassian Andor"])],
             crew: [
                 Participant(
                     name: "Toby Haynes",
-                    role: "Director",
+                    roles: ["Director"],
                     externalRefs: [ExternalRef(provider: .wikidata, value: "Q7811842")]
                 )
             ],
@@ -3569,12 +3569,12 @@ extension ServerTests {
         try await withLibrary("credited", holding: [kassa]) { client in
             let read = try await client.get("/v1/containers/\(kassa.id)").json(CreditedRead.self)
             #expect(read.premiered == "2022-09-21")
-            #expect(read.cast == [.init(name: "Diego Luna", role: "Cassian Andor", externalRefs: [])])
+            #expect(read.cast == [.init(name: "Diego Luna", roles: ["Cassian Andor"], externalRefs: [])])
             #expect(
                 read.crew == [
                     .init(
                         name: "Toby Haynes",
-                        role: "Director",
+                        roles: ["Director"],
                         externalRefs: [RefJSON(provider: "wikidata", value: "Q7811842")]
                     )
                 ]

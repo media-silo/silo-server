@@ -3703,6 +3703,42 @@ extension AdminConsoleTests {
         return (wikidata, tmdb, [rose, world, unquiet])
     }
 
+    /// Wikidata lists a person once for each job and each character: drafted, they are one participant
+    /// holding each, in the order Wikidata credits them, directing before writing.
+    @Test func aPersonIsDraftedOnceWithEachOfTheirRoles() {
+        let wikidataID = { (id: String) in ExternalRef(provider: .wikidata, value: id) }
+        let matt = Wikidata.Credit(person: "Q28830394", name: "Matt Duffer")
+        let levy = Wikidata.Credit(person: "Q323076", name: "Shawn Levy")
+        var bridge = Self.episode("Q137049733", "Chapter Seven: The Bridge", aired: "2025-12-25")
+        bridge.directors = [matt, levy]
+        bridge.screenwriters = [matt]
+        bridge.cast = [
+            Wikidata.Credit(person: "Q1", name: "Jamie Campbell Bower", character: "Henry Creel"),
+            Wikidata.Credit(person: "Q1", name: "Jamie Campbell Bower", character: "Vecna"),
+            Wikidata.Credit(person: "Q2", name: "Millie Bobby Brown"),
+        ]
+        #expect(
+            AdminConsole.crew(of: bridge) == [
+                Participant(
+                    name: "Matt Duffer",
+                    roles: ["Director", "Writer"],
+                    externalRefs: [wikidataID("Q28830394")]
+                ),
+                Participant(name: "Shawn Levy", roles: ["Director"], externalRefs: [wikidataID("Q323076")]),
+            ]
+        )
+        #expect(
+            AdminConsole.cast(of: bridge) == [
+                Participant(
+                    name: "Jamie Campbell Bower",
+                    roles: ["Henry Creel", "Vecna"],
+                    externalRefs: [wikidataID("Q1")]
+                ),
+                Participant(name: "Millie Bobby Brown", externalRefs: [wikidataID("Q2")]),
+            ]
+        )
+    }
+
     /// A season drafted from Wikidata holds each of its episodes as a container of its own, in Wikidata's
     /// order, holding its feature: its title, first date, cast and crew Wikidata's, each person known by
     /// their Wikidata id, and its outline TMDb's overview of it in its season, attributed to the episode's
@@ -3742,16 +3778,16 @@ extension AdminConsoleTests {
         let rose = episodes[0]
         let wikidataID = { (id: String) in ExternalRef(provider: .wikidata, value: id) }
         #expect(
-            rose.cast == [Participant(name: "Billie Piper", role: "Rose Tyler", externalRefs: [wikidataID("Q6112")])]
+            rose.cast == [Participant(name: "Billie Piper", roles: ["Rose Tyler"], externalRefs: [wikidataID("Q6112")])]
         )
         #expect(
             rose.crew == [
                 Participant(
                     name: "Keith Boak",
-                    role: "Director",
+                    roles: ["Director"],
                     externalRefs: [wikidataID("Q6110"), ExternalRef(provider: .tmdb, value: "6110")]
                 ),
-                Participant(name: "Russell T Davies", role: "Writer", externalRefs: [wikidataID("Q6111")]),
+                Participant(name: "Russell T Davies", roles: ["Writer"], externalRefs: [wikidataID("Q6111")]),
             ],
             "its directors, then its writers"
         )
@@ -3917,7 +3953,14 @@ extension AdminConsoleTests {
             title: Title("Episode 1")!,
             externalRefs: [read[0].item]
         )
-        rose.crew = [Participant(name: "Phil Collinson", role: "Producer")]
+        rose.crew = [
+            Participant(name: "Phil Collinson", roles: ["Producer"]),
+            Participant(
+                name: "Russell T Davies",
+                roles: ["Producer", "Writer"],
+                externalRefs: [ExternalRef(provider: .wikidata, value: "Q6111")]
+            ),
+        ]
         rose.sequences = [Sequence(id: "main", items: [.leaf(Entry.Leaf(id: ItemID("feature")!, type: .episode))])]
         var world = Container(
             id: ContainerID("00000000000006e2")!,
@@ -4015,13 +4058,31 @@ extension AdminConsoleTests {
         let taken = try #require(edit.value)
         #expect(taken.title == Title("Rose")! && taken.premiered == read[0].premiered && taken.cast.isEmpty)
         #expect(
-            taken.crew == crew.map(\.participant) + rose.crew,
-            "Wikidata's directors and writers, and the producer kept after them"
+            taken.crew == [
+                Participant(
+                    name: "Keith Boak",
+                    roles: ["Director"],
+                    externalRefs: [
+                        ExternalRef(provider: .wikidata, value: "Q6110"), ExternalRef(provider: .tmdb, value: "6110"),
+                    ]
+                ),
+                Participant(
+                    name: "Russell T Davies",
+                    roles: ["Writer", "Producer"],
+                    externalRefs: [ExternalRef(provider: .wikidata, value: "Q6111")]
+                ),
+                Participant(name: "Phil Collinson", roles: ["Producer"]),
+            ],
+            "Wikidata's directors and writers, a writer who also produced keeping that job, and the producer after them"
         )
         #expect(edit.attributions == [Attribution(subject: .outline, provider: .tmdb, value: "61001", read: .today)])
         #expect(try await console.store(walk, of: home, tmdb: tmdb).refusal == nil)
         #expect(held.container(rose.id)?.premiered == read[0].premiered)
         #expect(held.sidecar(rose.id)?.attributions == edit.attributions)
+        #expect(
+            try await !compare(rose.id, tmdb: tmdb).differences.contains { $0.id == "crew" },
+            "a crew whose directors and writers are Wikidata's offers nothing, whatever else its members do"
+        )
 
         let matched = try await compare(world.id, tmdb: tmdb)
         #expect(matched.reading == "through Series 1, Wikidata's item Q6100")

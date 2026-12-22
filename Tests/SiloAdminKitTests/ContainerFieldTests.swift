@@ -15,7 +15,7 @@ struct ContainerFieldTests {
             title: Title("Messenger")!
         )
         episode.premiered = CalendarDate("2025-05-06")
-        episode.crew = [Participant(name: "Dan Gilroy", role: "Writer")]
+        episode.crew = [Participant(name: "Dan Gilroy", roles: ["Writer"])]
         return episode
     }()
 
@@ -43,7 +43,7 @@ struct ContainerFieldTests {
         edited.crew.insert(
             Participant(
                 name: "Janus Metz",
-                role: "Director",
+                roles: ["Director"],
                 externalRefs: [ExternalRef(provider: .imdb, value: "nm2178458")]
             ),
             at: 0
@@ -62,9 +62,9 @@ struct ContainerFieldTests {
         #expect(draft.baseValue == nil)
     }
 
-    static let gilroy = Participant(name: "Dan Gilroy", role: "Writer")
-    static let metz = Participant(name: "Janus Metz", role: "Director")
-    static let caron = Participant(name: "Benjamin Caron", role: "Director")
+    static let gilroy = Participant(name: "Dan Gilroy", roles: ["Writer"])
+    static let metz = Participant(name: "Janus Metz", roles: ["Director"])
+    static let caron = Participant(name: "Benjamin Caron", roles: ["Director"])
 
     static func rows(_ base: [Participant], _ edited: [Participant]) -> [ListChange<Participant>] {
         ListChange.rows(
@@ -99,7 +99,7 @@ struct ContainerFieldTests {
                 == [.kept(index: 0), .changed(index: 1, was: Self.metz)],
             "moved and changed, paired by name"
         )
-        let retyped = Participant(name: "Janus Met", role: "Director")
+        let retyped = Participant(name: "Janus Met", roles: ["Director"])
         #expect(
             Self.rows([Self.metz, Self.gilroy], [retyped, Self.gilroy])
                 == [.changed(index: 0, was: Self.metz), .kept(index: 1)],

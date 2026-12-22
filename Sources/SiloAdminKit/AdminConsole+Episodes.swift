@@ -6,24 +6,24 @@ import SmdKit
 // MARK: - Episodes as containers
 
 extension ReviewWalk {
-    /// Someone credited for a work as a difference offers them: who, the character they play or the job
-    /// they did, and the ids providers know them by.
+    /// Someone credited for a work as a difference offers them: who, the characters they play or the
+    /// jobs they did, in the order credited, and the ids providers know them by.
     public struct Person: Hashable, Sendable, Codable {
         public var name: String
-        public var role: String?
+        public var roles: [String]
         public var refs: [ExternalRef]
 
-        public init(name: String, role: String? = nil, refs: [ExternalRef] = []) {
+        public init(name: String, roles: [String] = [], refs: [ExternalRef] = []) {
             self.name = name
-            self.role = role
+            self.roles = roles
             self.refs = refs
         }
 
         public init(_ participant: Participant) {
-            self.init(name: participant.name, role: participant.role, refs: participant.externalRefs)
+            self.init(name: participant.name, roles: participant.roles, refs: participant.externalRefs)
         }
 
-        public var participant: Participant { Participant(name: name, role: role, externalRefs: refs) }
+        public var participant: Participant { Participant(name: name, roles: roles, externalRefs: refs) }
     }
 }
 
@@ -34,27 +34,57 @@ extension AdminConsole {
     /// The crew jobs read from Wikidata: what a player shows. Wikidata lists others, which are not read.
     nonisolated static let readJobs = ["Director", "Writer"]
 
-    /// Whether a crew member's job is one read from Wikidata, and so one Wikidata's crew replaces.
-    nonisolated static func isRead(_ member: Participant) -> Bool {
-        member.role.map(readJobs.contains) ?? false
+    /// The part of a crew member Wikidata's crew replaces: the jobs read from it, or nil when they hold
+    /// none of them.
+    nonisolated static func readPart(of member: Participant) -> Participant? {
+        var read = member
+        read.roles = member.roles.filter(readJobs.contains)
+        return read.roles.isEmpty ? nil : read
     }
 
-    /// Who is in a work, as Wikidata lists them, each with the character they play.
+    /// The part of a crew member Wikidata's crew leaves: their other jobs, or nil when every job they
+    /// hold is read. One who holds no job at all is left whole, since Wikidata does not speak for them.
+    nonisolated static func unreadPart(of member: Participant) -> Participant? {
+        guard !member.roles.isEmpty else { return member }
+        var rest = member
+        rest.roles = member.roles.filter { !readJobs.contains($0) }
+        return rest.roles.isEmpty ? nil : rest
+    }
+
+    /// Who is in a work, as Wikidata lists them, each once with the characters they play.
     public nonisolated static func cast(of work: Wikidata.Work) -> [Participant] {
-        work.cast.map { participant($0, role: $0.character) }
+        participants(work.cast.map { ($0, $0.character) })
     }
 
-    /// Who directed and wrote a work, as Wikidata lists them: its directors, then its screenwriters.
+    /// Who directed and wrote a work, as Wikidata lists them: its directors, then its screenwriters, each
+    /// person once, one who did both holding `Director` and then `Writer`.
     public nonisolated static func crew(of work: Wikidata.Work) -> [Participant] {
-        work.directors.map { participant($0, role: readJobs[0]) }
-            + work.screenwriters.map { participant($0, role: readJobs[1]) }
+        participants(
+            work.directors.map { ($0, readJobs[0] as String?) }
+                + work.screenwriters.map { ($0, readJobs[1] as String?) }
+        )
+    }
+
+    /// Credits as participants, one per person Wikidata names, in the order first credited, each holding
+    /// their roles in the order credited.
+    private nonisolated static func participants(_ credits: [(Wikidata.Credit, String?)]) -> [Participant] {
+        var participants: [Participant] = []
+        for (credit, role) in credits {
+            let item = ExternalRef(provider: .wikidata, value: credit.person)
+            if let index = participants.firstIndex(where: { $0.externalRefs.contains(item) }) {
+                if let role, !participants[index].roles.contains(role) { participants[index].roles.append(role) }
+            } else {
+                participants.append(participant(credit, roles: role.map { [$0] } ?? []))
+            }
+        }
+        return participants
     }
 
     /// A credit as a participant: named as Wikidata names them, known by Wikidata's id for them and each
     /// other id Wikidata holds.
-    private nonisolated static func participant(_ credit: Wikidata.Credit, role: String?) -> Participant {
+    private nonisolated static func participant(_ credit: Wikidata.Credit, roles: [String]) -> Participant {
         let item = ExternalRef(provider: .wikidata, value: credit.person)
-        return Participant(name: credit.name, role: role, externalRefs: [item] + credit.refs.filter { $0 != item })
+        return Participant(name: credit.name, roles: roles, externalRefs: [item] + credit.refs.filter { $0 != item })
     }
 
     /// An episode read from Wikidata as a container of its own: its title, or the operator's own for it,
@@ -91,16 +121,29 @@ extension AdminConsole {
         let cast = cast(of: work)
         if !cast.isEmpty, cast != container.cast { differences.append(.cast(cast.map(ReviewWalk.Person.init))) }
         let crew = crew(of: work)
-        if !crew.isEmpty, crew != container.crew.filter(isRead) {
+        if !crew.isEmpty, crew != container.crew.compactMap(readPart) {
             differences.append(.crew(crew.map(ReviewWalk.Person.init)))
         }
         return differences
     }
 
     /// A container's crew with Wikidata's directors and writers in place of those it held, and the rest
-    /// after them as they were.
+    /// after them as they were. A held member's other jobs stay theirs: beside Wikidata's credit for
+    /// them when the two share a reference, since that is one person, and after it otherwise.
     nonisolated static func crew(_ crew: [ReviewWalk.Person], replacing held: [Participant]) -> [Participant] {
-        crew.map(\.participant) + held.filter { !isRead($0) }
+        var result = crew.map(\.participant)
+        for member in held {
+            guard let rest = unreadPart(of: member) else { continue }
+            let same = result.firstIndex { drafted in
+                drafted.externalRefs.contains { rest.externalRefs.contains($0) }
+            }
+            if let same {
+                result[same].roles += rest.roles.filter { !result[same].roles.contains($0) }
+            } else {
+                result.append(rest)
+            }
+        }
+        return result
     }
 
     /// The overviews TMDb gives the episodes of the season a container is, or is beneath, by TMDb's id for

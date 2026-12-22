@@ -34,7 +34,7 @@
       "location" : "https://github.com/project-smd/SmdKit.git",
       "state" : {
         "branch" : "main",
-        "revision" : "b28cca972f0774d9c68d9074ce6af2a7cdb8f0f3"
+        "revision" : "ec0898f1367e07255a426bc9a7e0df4bc79cddfe"
       }
     },
     {
@@ -49,7 +49,7 @@
     {
       "identity" : "swift-argument-parser",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/apple/swift-argument-parser",
+      "location" : "https://github.com/apple/swift-argument-parser.git",
       "state" : {
         "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
         "version" : "1.8.2"

@@ -46,7 +46,7 @@ extension SiloClient {
 
         public struct Participant: Hashable, Sendable, Codable {
             public var name: String
-            public var role: String?
+            public var roles: [String]
         }
 
         public struct Feature: Hashable, Sendable, Codable {

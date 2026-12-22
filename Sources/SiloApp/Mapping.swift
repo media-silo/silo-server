@@ -321,7 +321,7 @@ extension Mapping {
     static func participant(_ participant: Participant) -> Components.Schemas.Participant {
         Components.Schemas.Participant(
             name: participant.name,
-            role: participant.role,
+            roles: participant.roles,
             externalRefs: participant.externalRefs.map {
                 Components.Schemas.ExternalRef(provider: $0.provider.rawValue, value: $0.value)
             }
