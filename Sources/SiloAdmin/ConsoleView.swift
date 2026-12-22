@@ -215,17 +215,22 @@ private struct WithAccessPane: View {
             case .settings: SettingsPane(silo: silo, model: model)
             case .libraries: LibrariesPane(silo: silo, model: model)
             case .rulesets: RulesetsPane(silo: silo, model: model)
-            case .outOfDate: OutOfDatePane(silo: silo, model: model)
+            case .pending: PendingPane(silo: silo, model: model)
             case .nodes: NodesPane(silo: silo, model: model)
             }
         }
     }
 
-    /// A section's title; the Nodes section's counts the nodes waiting on the operator.
+    /// A section's title; the Nodes section's counts the nodes waiting on the operator, and Pending
+    /// Actions what its libraries need, as last read.
     private func title(of section: ConsoleModel.DetailSection) -> String {
-        guard section == .nodes else { return section.rawValue }
-        let waiting = model.nodes[silo.id]?.filter(\.isWaiting).count ?? 0
-        return waiting == 0 ? section.rawValue : "\(section.rawValue) (\(waiting))"
+        let count: Int
+        switch section {
+        case .nodes: count = model.nodes[silo.id]?.filter(\.isWaiting).count ?? 0
+        case .pending: count = model.pendingActions[silo.id]?.map(\.count).reduce(0, +) ?? 0
+        default: return section.rawValue
+        }
+        return count == 0 ? section.rawValue : "\(section.rawValue) (\(count))"
     }
 }
 

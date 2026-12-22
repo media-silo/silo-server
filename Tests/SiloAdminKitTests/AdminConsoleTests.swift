@@ -956,6 +956,131 @@ struct AdminConsoleTests {
         )
     }
 
+    // MARK: - Pending actions
+
+    /// A library's digests as a silo answers them, from its sidecars, by SiloKit's formula.
+    private static func digestJSON(_ sidecar: Sidecar, parent: ContainerID? = nil) -> String {
+        let digest = SiloKit.ContainerDigest.digest(of: sidecar)
+        let parent = parent.map { #","parent":"\#($0.value)""# } ?? ""
+        let omitted = digest.omitted.map { #""\#($0)""# }.joined(separator: ",")
+        return
+            #"{"id":"\#(sidecar.container.id.value)","displayTitle":"\#(sidecar.container.displayTitle)"\#(parent),"digest":"\#(digest.digest)","omitted":[\#(omitted)]}"#
+    }
+
+    /// Each library's pending actions are read with its out-of-date report, its attention's first
+    /// page and every page of its digests; compared with smddb's clone by digest alone, a field smddb
+    /// never takes being no difference; and grouped for each section: a season missing with its
+    /// episodes is one entry, and the containers smddb lacks gather under the highest of them.
+    @Test func eachLibrarysPendingActionsAreReadAndComparedWithSmddbByDigest() async throws {
+        let (database, folder) = Self.clone()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        var matching = Container(
+            id: ContainerID("00000000000000f1")!,
+            type: .movie,
+            title: Title("Alien")!,
+            year: 1979,
+            yearInTitle: true
+        )
+        matching.outline = "The library's outline, read from TMDb."
+        var record = matching
+        record.outline = "smddb's own outline."
+        try await database.save(record)
+        let corrected = Container(
+            id: ContainerID("00000000000000f2")!,
+            type: .movie,
+            title: Title("Aliens")!,
+            year: 1986,
+            yearInTitle: true
+        )
+        var older = corrected
+        older.year = 1985
+        try await database.save(older)
+        let lacking = [Self.series(naming: [Self.season12]), Self.season12, Self.ark]
+
+        let tmdb = [Attribution(subject: .outline, provider: .tmdb, value: "348", read: .today)]
+        let digests = [
+            Self.digestJSON(Sidecar(container: matching, attributions: tmdb)),
+            Self.digestJSON(Sidecar(container: corrected)),
+            Self.digestJSON(Sidecar(container: lacking[0])),
+            Self.digestJSON(Sidecar(container: lacking[1]), parent: lacking[0].id),
+            Self.digestJSON(Sidecar(container: lacking[2]), parent: lacking[1].id),
+        ]
+        let missing = #""missing":{"reason":"%@","since":"2026-12-22T10:00:00Z","path":"%@"}"#
+        func entry(_ id: String, _ reason: String, group: String) -> String {
+            let marked = String(format: missing, reason, "\(id)/container.smd")
+            return
+                #"{"kind":"missing","group":"\#(group)","container":"\#(id)","path":"\#(id)/container.smd",\#(marked)}"#
+        }
+        let counts =
+            #"{"missing":{"gone":1,"unreached":2},"findings":[{"kind":"layoutName","severity":"warning","count":1}],"outOfDate":1,"pending":12}"#
+        let season = lacking[1].id.value
+        let firstPage = [entry(season, "gone", group: season), entry(lacking[2].id.value, "unreached", group: season)]
+        let secondPage = [
+            entry("0000000000000065", "unreached", group: season),
+            #"{"kind":"layoutName","group":"00000000000000f2","container":"00000000000000f2","path":"Aliens (1985)/container.smd","severity":"warning","text":"not the layout's name"}"#,
+        ]
+
+        let sent = Mutex<[String]>([])
+        let outOfDate = Self.rulesetSilo(pending: 12) { path in sent.withLock { $0.append(path) } }
+        let console = Self.console(
+            passkeys: { () -> InMemoryPasskeyStore in
+                let passkeys = InMemoryPasskeyStore()
+                passkeys.store("held", for: "home")
+                return passkeys
+            }(),
+            discovered: [DiscoveredSilo(name: "Home Silo", host: "home.local", port: 8742)]
+        ) { request in
+            guard let url = request.url else { return nil }
+            let query = url.query ?? ""
+            switch url.path {
+            case "/v1/libraries/films/attention":
+                sent.withLock { $0.append(url.path + "?" + query) }
+                let page = query.contains("next=two") ? secondPage : firstPage
+                let next = query.contains("next=two") ? "" : #","next":"two""#
+                return (
+                    200,
+                    Data(
+                        #"{"available":true,"counts":\#(counts),"entries":[\#(page.joined(separator: ","))]\#(next)}"#
+                            .utf8
+                    )
+                )
+            case "/v1/libraries/films/digests":
+                sent.withLock { $0.append(url.path + "?" + query) }
+                let page = query.contains("next=") ? Array(digests[3...]) : Array(digests[..<3])
+                let next = query.contains("next=") ? "" : #","next":"three""#
+                return (200, Data(#"{"containers":[\#(page.joined(separator: ","))]\#(next)}"#.utf8))
+            default: return try outOfDate(request)
+            }
+        }
+        let home = try row("home", in: await console.refresh())
+
+        let pending = try await console.pending(of: home)
+        #expect(pending.map(\.library) == ["films"])
+        let films = try #require(pending.first)
+        #expect(films.outOfDate.pending == 12, "the rules section says twelve are still to be checked")
+        #expect(films.digests.count == 5, "every page of the digests")
+        #expect(films.attention.counts.disk == 4)
+        #expect(films.attention.next == "two", "the attention a page at a time")
+        #expect(
+            !sent.withLock { $0 }.contains { $0.contains("/containers") || $0.contains("/smd") },
+            "no container is read to compare it"
+        )
+
+        let compared = try await AdminConsole.compare(films, with: database)
+        #expect(compared.differing.map(\.id) == [corrected.id.value], "the corrected year, and not the TMDb outline")
+        #expect(compared.lacking.map(\.head) == [lacking[0].id.value], "the series, with what is beneath it")
+        #expect(compared.lacking.first?.items.count == 3)
+        #expect(compared.count == 2)
+
+        #expect(AdminConsole.rulesGroups(of: films).map(\.head) == ["00000000000000f1"])
+
+        let rest = try await console.attention(of: "films", after: "two", of: home)
+        let groups = AdminConsole.diskGroups(of: films.attention.entries + rest.entries)
+        #expect(groups.map(\.head) == ["missing/\(season)", "layoutName/00000000000000f2"])
+        #expect(groups.first?.items.count == 3, "the season with the episodes missing beneath it, across pages")
+    }
+
     // MARK: - Nodes
 
     @Test func aSilosNodesAreListedAndDecidedFromTheConsole() async throws {

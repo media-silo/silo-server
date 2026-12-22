@@ -272,7 +272,7 @@ private struct LibraryDetail: View {
 
 /// Laying a library out again: the silo's dry run of the moves, shown before anything moves, and
 /// applied when the operator confirms. A rename that failed is said in the silo's words.
-private struct LayOutSheet: View {
+struct LayOutSheet: View {
     let silo: AdminConsole.Silo
     let library: String
     let model: ConsoleModel

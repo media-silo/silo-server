@@ -79,8 +79,8 @@ final class ConsoleModel {
     private(set) var rulesets: [AdminConsole.Silo.ID: [SiloClient.RulesetSummary]] = [:]
     /// The ruleset open for a silo, by its id, at the version chosen.
     private(set) var opened: [AdminConsole.Silo.ID: AdminConsole.OpenedRuleset] = [:]
-    /// Each library's out-of-date presentations as last read for a silo, by its id.
-    private(set) var outOfDate: [AdminConsole.Silo.ID: [AdminConsole.LibraryOutOfDate]] = [:]
+    /// What each library needs as last read for a silo, by its id, in the order the silo lists them.
+    var pendingActions: [AdminConsole.Silo.ID: [PendingLibrary]] = [:]
     /// The drafts this Mac keeps for a silo, by its id: the draft store's, as it last gave them, with
     /// the open draft's latest keystrokes, which reach the store a moment after the operator stops.
     private(set) var drafts: [AdminConsole.Silo.ID: [Draft]] = [:]
@@ -195,7 +195,7 @@ final class ConsoleModel {
                 await open(ruleset: current.summary.name, version: current.document.version, of: silo)
             }
             await loadTrials(for: silo)
-        case .outOfDate: await loadOutOfDate(for: silo)
+        case .pending: await loadPending(for: silo)
         case .nodes: break
         }
     }
@@ -297,13 +297,6 @@ final class ConsoleModel {
             opened[silo.id] = read
         }
         if before.map({ $0 != (name, opened[silo.id]?.document.branch) }) ?? true { await loadTrials(for: silo) }
-    }
-
-    /// Reads each library's out-of-date presentations.
-    func loadOutOfDate(for silo: AdminConsole.Silo) async {
-        if let read = try? await console.outOfDate(of: silo) {
-            outOfDate[silo.id] = read
-        }
     }
 
 }

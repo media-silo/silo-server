@@ -6,7 +6,6 @@ import SiloAPI
 import SiloKit
 import SiloLibrary
 import SiloStore
-import SmdKit
 import SmdSidecar
 import Wire
 import WireMVC
@@ -122,34 +121,17 @@ package struct DigestController {
         let containers = page.compactMap { row -> Components.Schemas.ContainerDigest? in
             guard let sidecar = try? SidecarFile.sidecar(from: row.document) else { return nil }
             let digest = ContainerDigest.digest(of: sidecar)
-            return Components.Schemas.ContainerDigest(id: row.id, digest: digest.digest, omitted: digest.omitted)
+            return Components.Schemas.ContainerDigest(
+                id: row.id,
+                displayTitle: row.displayTitle,
+                parent: row.parent,
+                digest: digest.digest,
+                omitted: digest.omitted
+            )
         }
         return Components.Schemas.Digests(
             containers: containers,
             next: documents.count > limit ? try page.last.map { try Paging.cursor($0.id) } : nil
         )
-    }
-}
-
-/// A container's own document as smddb would hold it, and its digest. `Attention.md`.
-package enum ContainerDigest {
-    /// The SHA-256, in lowercase hex, of the sidecar's container as SmdKit's `ContainerFile` writes
-    /// it, without each field the sidecar attributes to a provider whose content is not CC0, which
-    /// smddb never takes; and the subjects of the fields left out, in order.
-    package static func digest(of sidecar: Sidecar) -> (digest: String, omitted: [String]) {
-        var container = sidecar.container
-        var omitted: Set<String> = []
-        for attribution in sidecar.attributions where !attribution.provider.releasesContentAsCC0 {
-            if attribution.subject == .outline {
-                container.outline = nil
-                omitted.insert(attribution.subject.rawValue)
-            } else if let alternative = attribution.subject.alternative,
-                let index = container.alternatives.firstIndex(where: { $0.id == alternative })
-            {
-                container.alternatives[index].outline = nil
-                omitted.insert(attribution.subject.rawValue)
-            }
-        }
-        return (IndexedContainer.digest(of: ContainerFile.data(for: container)), omitted.sorted())
     }
 }

@@ -96,6 +96,7 @@ let package = Package(
         .target(
             name: "SiloKit",
             dependencies: [
+                .product(name: "Crypto", package: "swift-crypto"),
                 .product(name: "SmdKit", package: "SmdKit"),
                 .product(name: "SmdSidecar", package: "SmdKit"),
             ]

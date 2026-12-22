@@ -40,6 +40,7 @@ extension ConsoleModel {
             smddbProblem = "The clone at \(smddbFolder.path) cannot be read: \(error.localizedDescription)"
         }
         for key in containers.keys { await compareWithSmddb(key) }
+        for silo in pendingActions.keys { await comparePendingWithSmddb(of: silo) }
     }
 
     /// How an opened container stands against smddb's record, the two documents compared here.

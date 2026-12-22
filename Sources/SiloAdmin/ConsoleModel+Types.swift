@@ -194,7 +194,7 @@ extension ConsoleModel {
         case settings = "Settings"
         case libraries = "Libraries"
         case rulesets = "Rulesets"
-        case outOfDate = "Out of Date"
+        case pending = "Pending Actions"
         case nodes = "Nodes"
 
         var id: String { rawValue }

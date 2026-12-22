@@ -16,20 +16,36 @@ extension Index {
         )
     }
 
+    /// One container's sidecar bytes, with what names it and places it: its title as the console
+    /// shows it, and the container above it.
+    public struct HeldDocument: Sendable {
+        public var id: String
+        public var displayTitle: String
+        public var parent: String?
+        public var document: Data
+    }
+
     /// The sidecars' bytes of the library's containers, missing or not, ordered by id, from the first
     /// after `id` when one is given, at most `limit` of them.
-    public func documents(in library: String, after id: String?, limit: Int) throws -> [(id: String, document: Data)] {
+    public func documents(in library: String, after id: String?, limit: Int) throws -> [HeldDocument] {
         try queue.read { db in
             try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT id, document FROM container
+                    SELECT id, displayTitle, parent, document FROM container
                     WHERE library = ? AND id > ?
                     ORDER BY id LIMIT ?
                     """,
                 arguments: [library, id ?? "", limit]
             )
-            .map { ($0["id"], $0["document"]) }
+            .map { row in
+                HeldDocument(
+                    id: row["id"],
+                    displayTitle: row["displayTitle"],
+                    parent: row["parent"],
+                    document: row["document"]
+                )
+            }
         }
     }
 }

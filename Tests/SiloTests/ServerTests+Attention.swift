@@ -2,6 +2,7 @@
 // Copyright (c) 2026 the media-silo project authors
 
 import Foundation
+import SiloKit
 import SmdKit
 import SmdSidecar
 import Testing
@@ -37,6 +38,8 @@ extension ServerTests {
     struct DigestsJSON: Decodable {
         struct Digest: Decodable {
             var id: String
+            var displayTitle: String
+            var parent: String?
             var digest: String
             var omitted: [String]
         }
@@ -102,6 +105,7 @@ extension ServerTests {
             let notorious = try #require(digests.containers.first { $0.id == Fixture.notorious.id.value })
             #expect(notorious.digest == ContainerDigest.digest(of: Sidecar(container: Fixture.notorious)).digest)
             #expect(notorious.omitted.isEmpty)
+            #expect(notorious.displayTitle == "Notorious (1946)" && notorious.parent == nil, "named, at the top")
 
             let first = try await client.get("/v1/libraries/away/digests?limit=1").json(DigestsJSON.self)
             #expect(first.containers.map(\.id) == [digests.containers[0].id])
