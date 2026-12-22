@@ -281,8 +281,19 @@ public struct Index: Sendable {
     // MARK: - Writing
 
     /// Replaces everything the index holds about one container with what its sidecar says.
+    /// Holds one sidecar's read in place of what the index held for its container and its path. A
+    /// sidecar that named another container when last read, its id changed by hand where it stands,
+    /// takes that container's row with it, unless the row is now another folder's, as `remove` keeps it.
     func store(_ entry: IndexEntry) throws {
         try queue.write { db in
+            if let was = try IndexedSidecar.filter(
+                Column("library") == entry.sidecar.library && Column("path") == entry.sidecar.path
+            ).fetchOne(db), was.container != entry.container.id {
+                try IndexedContainer.filter(
+                    Column("library") == entry.container.library && Column("id") == was.container
+                        && Column("folder") == entry.container.folder
+                ).deleteAll(db)
+            }
             try IndexedContainer.deleteOne(db, key: ["library": entry.container.library, "id": entry.container.id])
             try entry.container.insert(db)
             for item in entry.items { try item.insert(db) }

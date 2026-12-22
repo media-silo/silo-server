@@ -262,6 +262,36 @@ struct IndexTests {
         #expect(try index.count() == (containers: 1, presentations: 0))
     }
 
+    /// A sidecar whose container is given a new id where it stands, and whose parent names the new id,
+    /// is held under that id alone: the container its path held before is forgotten, with its items,
+    /// presentations and references.
+    @Test func aContainerGivenANewIdInPlaceIsHeldOnceUnderIt() throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.remove() }
+        try sandbox.place([Self.series, Self.season, Self.serial], item: "part1")
+        let index = try Index(at: nil)
+        _ = try Indexer.scan(sandbox.library, into: index)
+
+        let renamed = ContainerID("00000000000000a3")!
+        let season = sandbox.library.root.appendingPathComponent("Doctor Who (1963)/01 - Season 13/container.smd")
+        let serial = season.deletingLastPathComponent().appendingPathComponent("01 - Pyramids of Mars/container.smd")
+        for file in [season, serial] {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            try text.replacingOccurrences(of: Self.serial.id.value, with: renamed.value)
+                .write(to: file, atomically: true, encoding: .utf8)
+        }
+
+        let after = try Indexer.scan(sandbox.library, into: index)
+        #expect(after.read == 2)
+        #expect(after.findings.isEmpty)
+        #expect(try index.container(Self.serial.id, in: "main") == nil, "the old id is forgotten")
+        #expect(try index.items(of: Self.serial.id, in: "main").isEmpty)
+        #expect(try index.presentations(of: Self.serial.id, in: "main").isEmpty)
+        #expect(try index.children(of: Self.season.id, in: "main").map(\.id) == [renamed.value])
+        #expect(try index.count() == (containers: 3, presentations: 1))
+        #expect(try index.presentations(of: renamed, in: "main").map(\.item) == ["part1"])
+    }
+
     /// One container filed in two libraries is held twice, each as its own library's sidecar says, and
     /// removing one library's sidecar leaves the other's container and presentations.
     @Test func aContainerInTwoLibrariesIsHeldForEach() throws {
