@@ -58,13 +58,15 @@ public enum Artwork {
             let both = Format.allCases.allSatisfy {
                 FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(kind).\($0.rawValue)").path)
             }
-            return both ? Finding(.warning, path: sidecar, "\(kind) is both \(kind).jpg and \(kind).png") : nil
+            return both
+                ? Finding(.warning, kind: .artwork, path: sidecar, "\(kind) is both \(kind).jpg and \(kind).png") : nil
         }
         let missing = attributions.compactMap { attribution -> Finding? in
             guard let kind = attribution.subject.artworkKind, kinds.contains(kind), file(of: kind, in: folder) == nil
             else { return nil }
             return Finding(
                 .warning,
+                kind: .artwork,
                 path: sidecar,
                 "artwork \(kind) is attributed to \(attribution.provider) but the folder has none"
             )

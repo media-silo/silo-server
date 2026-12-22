@@ -53,6 +53,9 @@ package struct LibraryCheck: Hashable, Sendable {
     package var refusal: Refusal?
 }
 
+/// A container asked to be forgotten as missing that the library's last walk reached.
+package struct NotMissing: Error {}
+
 /// A library id another library has already.
 package struct LibraryTaken: Error {
     package var reason: String
@@ -271,6 +274,31 @@ package final class Libraries: Sendable {
         }
     }
 
+    /// Forgets a missing container of a library, with those missing beneath it because it is, in the
+    /// library's lane so that no walk judges it meanwhile. A repeat of one forgotten within thirty days
+    /// is answered as made.
+    package func forgetMissing(_ id: String, in libraryID: String) async throws {
+        guard library(libraryID) != nil else { throw NoSuchLibrary() }
+        let key = "\(libraryID)/\(id)"
+        guard let containerID = ContainerID(id) else { throw NoSuchContainer() }
+        let forgotten: [String]?
+        do {
+            forgotten = try await lane(of: libraryID).exclusively { [self] in
+                try index.forgetMissing(containerID, in: libraryID)
+            }
+        } catch is ContainerNotMissing {
+            throw NotMissing()
+        }
+        guard let forgotten else {
+            guard deleted.holds(.missing, key) else { throw NoSuchContainer() }
+            return
+        }
+        logger.info("forgot \(forgotten.count) missing in \(libraryID), from \(id)")
+        do { try deleted.record(.missing, key) } catch {
+            logger.warning("\(key)'s forgetting is not on the deleted record: \(error)")
+        }
+    }
+
     /// Whether `path` is `root` or inside it, by whole components: `/srv/media2` is not within `/srv/media`.
     static func path(_ path: String, liesWithin root: String) -> Bool {
         root == "/" || path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
@@ -388,10 +416,12 @@ package final class Libraries: Sendable {
         do {
             let report = try Indexer.scan(library, into: index)
             walk = LastWalk(walkedAt: .now, available: true, report: report)
-            if always || report.read > 0 || report.removed > 0 {
-                logger.info(
-                    "walked \(library.id): \(report.read) read, \(report.unchanged) unchanged, \(report.removed) removed"
-                )
+            let changed = report.read > 0 || report.removed > 0 || report.missing > 0 || report.found > 0
+            if always || changed {
+                let counts =
+                    "\(report.read) read, \(report.unchanged) unchanged, \(report.removed) removed, "
+                    + "\(report.missing) missing, \(report.found) found"
+                logger.info("walked \(library.id): \(counts)")
             }
             // The same findings at every tick are said once, when they first appear.
             if always || previous?.report.findings != report.findings {
@@ -399,12 +429,13 @@ package final class Libraries: Sendable {
                     logger.warning("\(library.id): \(finding)")
                 }
             }
-            // A walk that read something may have found a container's rules moved to another version.
-            if !always, report.read > 0 || report.removed > 0 { checks.request() }
+            // A walk that read something may have found a container's rules moved to another version,
+            // and one that missed or found a container changed what its presentations can be made from.
+            if !always, changed { checks.request() }
             record(library, nil)
         } catch let reason as LibraryUnavailable {
             var report = ScanReport()
-            report.findings = [Finding(.error, "not applied: \(reason)")]
+            report.findings = [Finding(.error, kind: .notApplied, "not applied: \(reason)")]
             walk = LastWalk(walkedAt: .now, available: false, report: report)
             record(library, reason)
         }

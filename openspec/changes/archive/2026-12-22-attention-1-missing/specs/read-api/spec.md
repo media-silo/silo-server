@@ -9,10 +9,11 @@ The silo SHALL keep the report of each library's most recent walk and SHALL serv
 whether the library is available, and a `ScanReport` — the counts `read`, `unchanged`, `removed`,
 `missing` and `found`, and the `findings`, each a `severity` of `error` or `warning`, a `kind`, an
 optional `path` and `container`, and its `text`. A finding's `kind` SHALL be one of a fixed list the
-API names, one for each finding the walk makes, among them `unreadable`, `unreferenced`,
-`unexpectedChild`, `childNotThere`, `childEscapes`, `filedTwice`, `layoutName` and
-`attributionExpired`; a kind is added to the list when the walk gains a finding, and never reused. A
-finding about a container SHALL carry its id as `container`. A library the silo does not serve SHALL
+API names: `unreadable`, `unreferenced`, `unexpectedChild`, `childEscapes`, `childNotThere`,
+`filedTwice`, `layoutName`, `attributionExpired`, `artwork`, `invalid` for a sidecar whose contents
+are wrong in themselves, and `notApplied` for a walk not applied. A kind is added to the list when
+the walk gains a finding, and never reused. A finding about a container SHALL carry its id as
+`container`. A library the silo does not serve SHALL
 be 404. No route SHALL start a walk on request.
 
 #### Scenario: the last walk and its findings
@@ -25,8 +26,9 @@ be 404. No route SHALL start a walk on request.
 - **THEN** the answer is 404
 
 Pinned by: `Tests/SiloTests/LibrariesTests.swift` (`theLastWalkIsKeptWithItsFindings`),
-`Tests/SiloTests/ServerTests.swift` (`aScanIsAnOperatorsToo`). A finding's `kind` and `container`, and
-the counts `missing` and `found`, are pinned by nothing yet.
+`Tests/SiloTests/ServerTests.swift` (`aScanIsAnOperatorsToo`),
+`Tests/SiloStoreTests/MissingTests.swift` (`findingsCarryTheirKindAndContainer`,
+`aMissingContainerComesBack`).
 
 ### Requirement: A library's containers are read within the library
 `GET /v1/libraries/{library}/containers` SHALL answer 200 with a
@@ -71,8 +73,8 @@ These are read routes, and SHALL answer without a token.
   the time the walk first missed it, and its sidecar's path
 
 Pinned by: `Tests/SiloTests/ServerTests.swift` (`aLibrarysContainersAreReadWithinIt`,
-`aLibrarysDeclinedRefsAreReadWithinIt`). A missing container's `missing`, and its last bytes, are
-pinned by nothing yet.
+`aLibrarysDeclinedRefsAreReadWithinIt`), `Tests/SiloTests/ServerTests+Missing.swift`
+(`aContainerTheWalkNoLongerReachesIsKeptMarkedAndForgottenByTheOperator`).
 
 ## ADDED Requirements
 
@@ -108,7 +110,10 @@ answers for an unavailable library's, and SHALL NOT refresh it.
 - **WHEN** a container is missing and the silo is stopped and started again
 - **THEN** the container is read as missing, since the time it was first missed
 
-Pinned by nothing yet.
+Pinned by: `Tests/SiloTests/ServerTests+Missing.swift`
+(`aContainerTheWalkNoLongerReachesIsKeptMarkedAndForgottenByTheOperator`),
+`Tests/SiloStoreTests/MissingTests.swift` (`browsingLeavesAMissingContainerOut`,
+`aRebuiltIndexKeepsWhatIsMissing`).
 
 ### Requirement: A missing container is forgotten by the operator
 `DELETE /v1/libraries/{library}/missing/{id}` SHALL forget a missing container of the library: its
@@ -130,4 +135,6 @@ missing or wrong bearer SHALL be 401.
 - **WHEN** the operator asks to forget a container the library holds and reached at its last walk
 - **THEN** the answer is 409, and the container is kept
 
-Pinned by nothing yet.
+Pinned by: `Tests/SiloTests/ServerTests+Missing.swift`
+(`aContainerTheWalkNoLongerReachesIsKeptMarkedAndForgottenByTheOperator`),
+`Tests/SiloStoreTests/MissingTests.swift` (`aMissingContainerIsForgottenWithWhatIsMissingBeneathIt`).

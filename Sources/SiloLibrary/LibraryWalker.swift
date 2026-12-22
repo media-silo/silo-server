@@ -13,14 +13,55 @@ public struct Finding: Hashable, Sendable, Codable, CustomStringConvertible {
         case error, warning
     }
 
+    /// What a walk's finding is, from a fixed list, so that a reader can count findings and offer what
+    /// settles each without reading its words. A kind is added when the walk gains a finding, and never
+    /// reused.
+    public enum Kind: String, Hashable, Sendable, Codable, CaseIterable {
+        /// A sidecar that cannot be read.
+        case unreadable
+        /// A sidecar on disk that nothing references.
+        case unreferenced
+        /// A sidecar describing another container than its parent expects.
+        case unexpectedChild
+        /// A child whose path is not a sidecar inside its parent's folder.
+        case childEscapes
+        /// A child whose sidecar is not where its parent says.
+        case childNotThere
+        /// A second sidecar for a container the library holds already.
+        case filedTwice
+        /// A folder whose name is not the one the layout would give it.
+        case layoutName
+        /// Content kept longer than its provider's terms allow.
+        case attributionExpired
+        /// Artwork in two formats, or attributed with no file.
+        case artwork
+        /// A sidecar whose contents are wrong in themselves, such as two presentations of one item
+        /// with the same alternative and profile.
+        case invalid
+        /// A walk that was not applied, its library unavailable.
+        case notApplied
+    }
+
     public var severity: Severity
+    /// What the finding is, when it is a walk's: nil for one a placement or a check makes.
+    public var kind: Kind?
     /// The sidecar or file the finding is about, relative to the library root, when it is about one.
     public var path: String?
+    /// The container the finding is about, when the walk knows it.
+    public var container: String?
     public var text: String
 
-    public init(_ severity: Severity, path: String? = nil, _ text: String) {
+    public init(
+        _ severity: Severity,
+        kind: Kind? = nil,
+        path: String? = nil,
+        container: String? = nil,
+        _ text: String
+    ) {
         self.severity = severity
+        self.kind = kind
         self.path = path
+        self.container = container
         self.text = text
     }
 

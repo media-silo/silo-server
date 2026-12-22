@@ -12,6 +12,8 @@ public final class DeletedStore: Sendable {
     /// What was deleted.
     public enum Kind: String, Hashable, Sendable, Codable {
         case library, recipe, trial
+        /// A missing container the operator forgot, as `<library>/<id>`.
+        case missing
     }
 
     struct Entry: Hashable, Sendable, Codable {

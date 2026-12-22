@@ -13,7 +13,10 @@ package enum ApplicationWiring {
     @Provides
     package static func index(config: SiloConfig) throws -> Index {
         try FileManager.default.createDirectory(at: config.stateDirectory, withIntermediateDirectories: true)
-        return try Index(at: config.stateDirectory.appendingPathComponent("index.sqlite"))
+        return try Index(
+            at: config.stateDirectory.appendingPathComponent("index.sqlite"),
+            missing: MissingStore(file: config.stateDirectory.appendingPathComponent("missing.json"))
+        )
     }
 
     /// Every library walked before the first request is answered. One whose folder is missing is

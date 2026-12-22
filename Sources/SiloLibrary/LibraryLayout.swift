@@ -93,7 +93,9 @@ public enum LibraryLayout {
         guard !name.isEmpty, name != expected else { return nil }
         return Finding(
             .warning,
+            kind: .layoutName,
             path: "\(relativeFolder)/\(sidecarFileName)",
+            container: id.value,
             "folder \"\(name)\" is not the name the layout would give it, \"\(expected)\""
         )
     }

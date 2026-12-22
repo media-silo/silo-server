@@ -309,12 +309,17 @@ package struct CheckService: Service, Sendable {
 extension CheckService {
     /// The binding's lineage as the library holds it now: each container as the index has its
     /// sidecar, or as the binding has it where the index has none above the item. The item's own
-    /// container has to be in the library.
+    /// container has to be in the library: a container the walk judged missing is not, though the
+    /// index keeps it.
     private func lineageNow(of binding: Binding) throws -> [SmdKit.Container] {
         let made = try stack.lineage(of: binding)
         guard let library = libraries.library(binding.library) else { return made }
         return try made.enumerated().map { position, container in
-            if let now = try index.sidecar(container.id, in: library.id)?.container { return now }
+            if try index.missing(container.id, in: library.id) == nil,
+                let now = try index.sidecar(container.id, in: library.id)?.container
+            {
+                return now
+            }
             guard position < made.count - 1 else {
                 throw Unresolvable(reason: "\(container.displayTitle) is no longer in the library")
             }

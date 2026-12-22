@@ -58,7 +58,16 @@ enum Mapping {
             premiered: row.premiered,
             listed: row.listed,
             parent: row.parent,
-            hasChildren: summary.hasChildren
+            hasChildren: summary.hasChildren,
+            missing: summary.missing.map(missing)
+        )
+    }
+
+    static func missing(_ missing: IndexedMissing) -> Components.Schemas.Missing {
+        Components.Schemas.Missing(
+            reason: Components.Schemas.Missing.reasonPayload(rawValue: missing.reason) ?? .gone,
+            since: missing.since,
+            path: missing.path
         )
     }
 
@@ -67,6 +76,7 @@ enum Mapping {
         sidecar: Sidecar,
         children: [IndexedSummary],
         presentations: [IndexedPresentation],
+        missing: IndexedMissing? = nil,
         profile: String?
     ) -> Components.Schemas.Container {
         let container = sidecar.container
@@ -110,6 +120,7 @@ enum Mapping {
             crew: container.crew.map(participant),
             listed: row.listed,
             parent: row.parent,
+            missing: missing.map(Self.missing),
             defaultAlternative: container.defaultAlternative,
             alternatives: container.alternatives.map {
                 Components.Schemas.Alternative(id: $0.id, sequence: $0.sequence, title: $0.title, outline: $0.outline)
@@ -294,7 +305,9 @@ enum Mapping {
     static func finding(_ finding: SiloLibrary.Finding) -> Components.Schemas.Finding {
         Components.Schemas.Finding(
             severity: finding.severity == .error ? .error : .warning,
+            kind: finding.kind.flatMap { Components.Schemas.Finding.kindPayload(rawValue: $0.rawValue) },
             path: finding.path,
+            container: finding.container,
             text: finding.text
         )
     }

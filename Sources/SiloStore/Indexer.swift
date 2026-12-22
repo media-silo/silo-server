@@ -26,7 +26,12 @@ public struct LibraryConfig: Hashable, Sendable, Codable {
 public struct ScanReport: Hashable, Sendable {
     public var read: Int = 0
     public var unchanged: Int = 0
+    /// The containers the walk forgot: those whose last path now holds another container's sidecar.
     public var removed: Int = 0
+    /// The containers this walk first judged missing.
+    public var missing: Int = 0
+    /// The containers missing before this walk that it reached.
+    public var found: Int = 0
     public var findings: [Finding] = []
 
     public init() {}
@@ -64,6 +69,12 @@ public enum Indexer {
         guard folderExists(library) else {
             throw LibraryUnavailable.missing
         }
+        // The index is derived from the sidecars and from the records of what is missing: an index
+        // rebuilt holds a missing container again before the walk judges it.
+        try index.restoreMissing(in: library.id)
+        // Taken before the walk: a read of a missing container's sidecar replaces its rows, and its mark
+        // with them.
+        let missingBefore = Dictionary(uniqueKeysWithValues: try index.missing(in: library.id).map { ($0.id, $0) })
         let known = Dictionary(uniqueKeysWithValues: try index.sidecars(in: library.id).map { ($0.path, $0) })
         var walk = Walk(library: library, index: index, known: known, today: today)
 
@@ -76,19 +87,29 @@ public enum Indexer {
             (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
                 && FileManager.default.fileExists(atPath: folder.appendingPathComponent(SidecarFile.fileName).path)
         }
-        guard !folders.isEmpty || known.isEmpty else { throw LibraryUnavailable.empty }
+        let holdsNone = try known.isEmpty && index.places(in: library.id).isEmpty
+        guard !folders.isEmpty || holdsNone else { throw LibraryUnavailable.empty }
         for folder in folders.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             try visit(folder: folder.lastPathComponent, parent: nil, expecting: nil, walk: &walk)
         }
         var report = walk.report
         let reached = walk.reached
 
-        let gone = Set(known.keys).subtracting(reached)
-        if !gone.isEmpty {
-            try index.remove(sidecarsAt: Array(gone), in: library.id)
-            report.removed = gone.count
-        }
+        try index.forgetRecords(ofSidecarsAt: Array(Set(known.keys).subtracting(reached)), in: library.id)
+        try judge(library, in: index, found: walk.found, missingBefore: missingBefore, report: &report)
 
+        reportUnreferenced(in: library, reached: reached, found: walk.found, report: &report)
+        return report
+    }
+
+    /// Warns of each sidecar on disk that the walk did not reach, and gives each finding on a sidecar it
+    /// reached the container that sidecar holds.
+    private static func reportUnreferenced(
+        in library: LibraryConfig,
+        reached: Set<String>,
+        found: [ContainerID: String],
+        report: inout ScanReport
+    ) {
         // Sorted, as the walker sorts them: the enumerator's order is the filesystem's.
         var unreferenced: [String] = []
         if let enumerator = FileManager.default.enumerator(
@@ -102,9 +123,23 @@ public enum Indexer {
             }
         }
         for relative in unreferenced.sorted() {
-            report.findings.append(Finding(.warning, path: relative, "a sidecar nothing references"))
+            report.findings.append(
+                Finding(
+                    .warning,
+                    kind: .unreferenced,
+                    path: relative,
+                    container: containerID(ofSidecarAt: relative, in: library)?.value,
+                    "a sidecar nothing references"
+                )
+            )
         }
-        return report
+        // A finding on a sidecar the walk reached is about the container it holds.
+        let held = Dictionary(found.map { ("\($0.value)/\(SidecarFile.fileName)", $0.key.value) }) { first, _ in
+            first
+        }
+        for position in report.findings.indices where report.findings[position].container == nil {
+            if let path = report.findings[position].path { report.findings[position].container = held[path] }
+        }
     }
 
     /// Whether the library's folder is there, as a folder. Asked of the filesystem each time, since a
@@ -122,7 +157,7 @@ public enum Indexer {
 
     /// Re-reads one container's sidecar, after a placement wrote it or a request found one of its
     /// files gone. The container must already be reachable, or the next full scan will find it; a
-    /// sidecar that is no longer there is forgotten, as the walk would forget it.
+    /// sidecar that is no longer there is left for the walk to judge missing, and nothing is read.
     public static func refresh(
         folder: String,
         parent: ContainerID?,
@@ -132,10 +167,6 @@ public enum Indexer {
         var report = ScanReport()
         let path = "\(folder)/\(SidecarFile.fileName)"
         guard FileManager.default.fileExists(atPath: library.root.appendingPathComponent(path).path) else {
-            if try index.sidecars(in: library.id).contains(where: { $0.path == path }) {
-                try index.remove(sidecarsAt: [path], in: library.id)
-                report.removed = 1
-            }
             return report
         }
         var walk = Walk(library: library, index: index, known: [:], descend: false, report: report)
@@ -235,8 +266,11 @@ public enum Indexer {
         walk.report.unchanged += 1
         let id = container.containerID
         walk.found[id] = folder
+        // The children its own items name, as its sidecar names them: a container kept beneath it as
+        // missing, which it no longer names, is not reached through it.
+        let named = Set(try index.items(of: id, in: library.id).compactMap(\.childContainer))
         let children = Dictionary(
-            uniqueKeysWithValues: try index.children(of: id, in: library.id).map {
+            uniqueKeysWithValues: try index.children(of: id, in: library.id).filter { named.contains($0.id) }.map {
                 ($0.containerID, "\($0.folder.dropFirst(folder.count + 1))/\(SidecarFile.fileName)")
             }
         )
@@ -276,14 +310,18 @@ public enum Indexer {
             document = try Data(contentsOf: library.root.appendingPathComponent(path))
             sidecar = try SidecarFile.sidecar(from: document)
         } catch {
-            walk.report.findings.append(Finding(.error, path: path, "unreadable: \(error.localizedDescription)"))
+            walk.report.findings.append(
+                Finding(.error, kind: .unreadable, path: path, "unreadable: \(error.localizedDescription)")
+            )
             return nil
         }
         if let expecting, sidecar.container.id != expecting {
             walk.report.findings.append(
                 Finding(
                     .error,
+                    kind: .unexpectedChild,
                     path: path,
+                    container: sidecar.container.id.value,
                     "describes \(sidecar.container.id) where its parent expects \(expecting)"
                 )
             )
@@ -296,7 +334,15 @@ public enum Indexer {
         if let first = try walk.found[id]
             ?? (walk.descend ? nil : heldElsewhere(id, than: folder, in: library, index: index))
         {
-            walk.report.findings.append(Finding(.error, path: path, "container \(id) is already at \"\(first)\""))
+            walk.report.findings.append(
+                Finding(
+                    .error,
+                    kind: .filedTwice,
+                    path: path,
+                    container: id.value,
+                    "container \(id) is already at \"\(first)\""
+                )
+            )
             try index.remove(sidecarsAt: [path], in: library.id)
             return nil
         }
@@ -318,7 +364,9 @@ public enum Indexer {
             modified: stamp.modified,
             size: stamp.size
         )
-        walk.report.findings += entry.findings.map { Finding($0.severity, path: path, $0.text) }
+        walk.report.findings += entry.findings.map {
+            Finding($0.severity, kind: .invalid, path: path, container: id.value, $0.text)
+        }
         try index.store(entry)
         walk.report.read += 1
         return VisitedSidecar(id: id, children: sidecar.children, attributions: sidecar.attributions)
@@ -333,7 +381,9 @@ public enum Indexer {
                 walk.report.findings.append(
                     Finding(
                         .error,
+                        kind: .childEscapes,
                         path: path,
+                        container: visited.id.value,
                         "child \(child) is at \"\(childPath)\", which is not a sidecar inside this folder"
                     )
                 )
@@ -346,7 +396,13 @@ public enum Indexer {
                 )
             else {
                 walk.report.findings.append(
-                    Finding(.error, path: path, "child \(child) is at \"\(childPath)\", which does not exist")
+                    Finding(
+                        .error,
+                        kind: .childNotThere,
+                        path: path,
+                        container: visited.id.value,
+                        "child \(child) is at \"\(childPath)\", which does not exist"
+                    )
                 )
                 continue
             }

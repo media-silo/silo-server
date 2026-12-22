@@ -251,8 +251,8 @@ struct CheckTests {
     }
 
     /// The item's container moved to the library's root, and the container it was below deleted: the
-    /// binding still names that container, which no longer decides any of the item's facts, so the
-    /// check reads it as the binding recorded it, and nothing moves.
+    /// binding still names that container, which the walk keeps as missing and which no longer decides
+    /// any of the item's facts, so the check reads it as the binding recorded it, and nothing moves.
     @Test func aContainerAboveTheItemGoneFromTheLibraryChangesNothing() async throws {
         let bench = try Bench()
         defer { bench.remove() }
@@ -268,7 +268,7 @@ struct CheckTests {
         )
         try FileManager.default.removeItem(at: library.root.appendingPathComponent(series.folder))
         try await bench.libraries.walk(library)
-        #expect(try bench.index.sidecar(Fixture.series.id, in: "main") == nil)
+        #expect(try bench.index.missing(Fixture.series.id, in: "main")?.reason == "gone")
         #expect(try bench.index.sidecar(Fixture.serial.id, in: "main") != nil)
         #expect(try bench.checkService.pass() == 0)
         #expect(bench.checks.check(of: job.id)?.outcome == .current)

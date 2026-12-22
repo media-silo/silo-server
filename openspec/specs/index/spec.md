@@ -27,11 +27,13 @@ size. The container row SHALL keep the sidecar's bytes, so one container's detai
 rows SHALL be keyed by its library and its id, since one container may be filed in several
 libraries, each with a sidecar of its own: a library's walk SHALL write and remove only that
 library's rows, and a container in two libraries SHALL be held twice, each as its own library's
-sidecar says. Deleting the file SHALL lose nothing the sidecars do not say: an index opened at
-the same path starts empty and a scan fills it again. The file SHALL carry the version of the
-index that made it, raised whenever the tables or what is derived into them change; a file of
-another version SHALL be emptied when it is opened, so the boot's walk fills it again rather than
-every write to it failing.
+sidecar says. The index SHALL be derived from the sidecars and from the records of the containers
+that are missing, which are kept outside it, in the state directory. Deleting the file SHALL lose
+nothing the sidecars and those records do not say: an index opened at the same path starts empty, and
+a scan fills it again and holds each missing container as its record says. The file SHALL carry the
+version of the index that made it, raised whenever the tables or what is derived into them change; a
+file of another version SHALL be emptied when it is opened, so the boot's walk fills it again rather
+than every write to it failing.
 
 #### Scenario: the file can be thrown away
 - **WHEN** a library is scanned into an index at a file, the file is deleted, and a fresh
@@ -48,8 +50,8 @@ every write to it failing.
 - **WHEN** two libraries each hold a sidecar for one container, each with a presentation of
   its own, and the first library's sidecar is then deleted and both libraries are scanned
 - **THEN** before the deletion the index holds the container once for each library, each with
-  its own library's presentation, and after it holds the container for the second library
-  alone, with that library's presentation
+  its own library's presentation, and after it holds the container for the second library as
+  before, with that library's presentation, and for the first library as missing, `gone`
 
 #### Scenario: a file an earlier version made
 - **WHEN** an index is opened at a file an earlier version of the index made, whose items are not
@@ -57,8 +59,15 @@ every write to it failing.
 - **THEN** the index holds nothing, and a scan of the library reads the sidecar and stores its
   items
 
+#### Scenario: a rebuilt index keeps what is missing
+- **WHEN** a library's season is missing, the index's file is deleted, and the library is scanned
+  into a fresh index
+- **THEN** the fresh index holds the season as missing, with the reason and the time it was first
+  missed that it had before
+
 Pinned by: `Tests/SiloStoreTests/IndexTests.swift` (`theIndexIsAFileThatCanBeThrownAway`,
-`aContainerInTwoLibrariesIsHeldForEach`, `anIndexAnotherVersionMadeIsRebuilt`).
+`aContainerInTwoLibrariesIsHeldForEach`, `anIndexAnotherVersionMadeIsRebuilt`),
+`Tests/SiloStoreTests/MissingTests.swift` (`aRebuiltIndexKeepsWhatIsMissing`).
 
 ### Requirement: Boot and scans re-parse only the sidecars that changed
 A scan SHALL walk a library from its top-level folders — skipping hidden files and any
@@ -68,21 +77,33 @@ its children are taken from the index instead, and a parent that moved is correc
 sidecar's read SHALL replace everything the index holds for its container — row, items,
 presentations, external references and sidecar record — in one write. When the sidecar named another
 container when it was last read, its id changed where it stands, that write SHALL also forget the
-container the index held for its folder under the old id. Containers whose
-sidecars the walk no longer reaches SHALL be removed. A sidecar on disk that nothing
-references SHALL be reported as a warning; an unreadable sidecar, a child whose id is not
+container the index held for its folder under the old id. A container the index holds for the library
+SHALL be judged by its id, once the walk is applied. It is reached when the walk reaches a sidecar
+naming it, at its last path or another, and the index then holds it where it was reached. It is
+forgotten when the sidecar at its last path names another container. Otherwise it is missing:
+`unreached` when the container above it is missing too, or when its sidecar is still there and no
+container the walk reached names it as a child; and `gone` when neither is so, its own sidecar being
+what is not there. A container that is not reached through its parent's sidecar, though the index
+holds it beneath that parent, SHALL NOT be reached through it. A missing container SHALL NOT be removed; its last reading SHALL be
+recorded as the requirement on missing containers in [read-api](../read-api/spec.md) says, and a
+container that was missing and is reached again SHALL be missing no longer. A sidecar on disk that
+nothing references SHALL be reported as a warning; an unreadable sidecar, a child whose id is not
 what its parent expects, and a child path that escapes its container's folder or does not
 exist SHALL be reported as errors and not indexed. The scan SHALL report what it did as
-counts of `read`, `unchanged` and `removed` together with the findings. The server SHALL
+counts of `read`, `unchanged`, `removed`, `missing` and `found` together with the findings: `removed`
+counts the containers forgotten, `missing` those first judged missing by this walk, and `found` those
+missing before it and reached by it. The server SHALL
 walk every available library at boot, before the first request is answered; when a library is
 added; when an unavailable library's folder returns; and every
 five minutes regardless. Walks of one library SHALL NOT overlap: a walk asked for while one runs
 SHALL join it and share its report, and different libraries SHALL walk independently. A walk that
 finds no container at a library's top level while the index holds containers for it SHALL NOT be
-applied, and the library SHALL be unavailable instead, per [read-api](../read-api/spec.md). The
+applied, and the library SHALL be unavailable instead, per [read-api](../read-api/spec.md); a walk
+not applied SHALL judge nothing missing. The
 same incremental walk SHALL run on demand as `Indexer.scan`, and `Indexer.refresh` SHALL re-read
 one container's sidecar alone, for a container already reachable; the media route SHALL call it
-for a presentation whose file it finds missing, before answering.
+for a presentation whose file it finds missing, before answering. A refresh of a sidecar that is no
+longer there SHALL read nothing and forget nothing, leaving the container for the walk to judge.
 
 #### Scenario: a first scan reads everything
 - **WHEN** a library of four placed containers is scanned
@@ -107,10 +128,20 @@ for a presentation whose file it finds missing, before answering.
 
 #### Scenario: a sidecar that disappears
 - **WHEN** the `01 - Season 13` sidecar is deleted and a scan runs
-- **THEN** the report's `removed` is 2 and its findings are the error
+- **THEN** the report's `missing` is 2 and its `removed` is 0, its findings are the error
   `child 0000000000000002 is at "01 - Season 13/container.smd", which does not exist` on the
   series and the warning `a sidecar nothing references` on the now-orphaned serial, and the
-  index forgets both containers
+  index keeps both containers, the season missing as `gone` and the serial as `unreached`
+
+#### Scenario: a missing container comes back
+- **WHEN** the `01 - Season 13` sidecar is deleted, a scan runs, the sidecar is put back, and a scan
+  runs again
+- **THEN** the second report's `found` is 2, and neither the season nor the serial is missing
+
+#### Scenario: a folder moved within the library
+- **WHEN** the series' folder is renamed by hand, and a scan runs
+- **THEN** the series, its season and the serial are held at their new paths, nothing is missing,
+  and nothing is removed
 
 #### Scenario: a container given a new id where it stands
 - **WHEN** a serial's sidecar is given a new id in place, its season's sidecar names the new id, and
@@ -118,14 +149,20 @@ for a presentation whose file it finds missing, before answering.
 - **THEN** the report reads 2 with no findings, the index holds the serial under the new id alone,
   as the season's one child with its presentation, and holds nothing under the old id
 
+#### Scenario: a row a read before #259 left
+- **WHEN** the index holds a container whose last path holds a sidecar naming another container, and
+  whose own sidecar record is gone, and a scan runs
+- **THEN** the report's `removed` is 1, the index holds nothing under the old id, and nothing is
+  missing
+
 #### Scenario: a change behind the server's back
 - **WHEN** a sidecar is changed on disk by something other than the server
 - **THEN** the next five-minute walk reads it, with nobody asking
 
 #### Scenario: an empty mount point forgets nothing
 - **WHEN** a library's folder exists but is empty, and the index holds containers for it
-- **THEN** the walk is not applied, the containers remain in the index, and the library is
-  unavailable
+- **THEN** the walk is not applied, the containers remain in the index, none is missing, and the
+  library is unavailable
 
 #### Scenario: walks join
 - **WHEN** a library's folder returns and its walk is asked for while the tick's walk of the same
@@ -137,8 +174,11 @@ Pinned by: `Tests/SiloStoreTests/IndexTests.swift` (`aScanIndexesWhatThePlacerWr
 `anEmptyMountPointForgetsNothing`),
 `Tests/SiloTests/LibrariesTests.swift` (`aChangeBehindTheServersBackIsReadAtTheNextTick`,
 `walksAskedForTogetherWalkOnce`, `aDriveLateToMountIsUnavailableAndTheRestAreServed`),
-`Tests/SiloTests/ServerTests.swift` (`aMissingFileRefreshesItsContainer`). The tick's five minutes,
-and different libraries walking independently, are pinned by nothing yet.
+`Tests/SiloTests/ServerTests.swift` (`aMissingFileRefreshesItsContainer`),
+`Tests/SiloStoreTests/MissingTests.swift` (`aMissingContainerComesBack`,
+`aFolderMovedWithinTheLibraryIsFollowed`, `aRowAReadBeforeTheFixLeftIsForgotten`,
+`aWalkNotAppliedJudgesNothing`). The tick's five minutes, and different libraries walking
+independently, are pinned by nothing yet.
 
 ### Requirement: A placement the server applies brings the index up to date itself
 After the server applies a placement it SHALL bring the index up to date itself, before it

@@ -50,8 +50,10 @@ twelve, are reached by no walk, and stay until the index is rebuilt.
 **A container is missing when an applied walk reaches no sidecar naming it.** The judgement is by the
 container's id within the library, not by a path. A container is missing for one of two reasons:
 
-- `gone`: no sidecar is at the path it was last read from;
-- `unreached`: its sidecar is there, but no container the walk reached names it as a child.
+- `gone`: no sidecar is at the path it was last read from, and the container above it is not
+  missing;
+- `unreached`: the container above it is missing too, or its sidecar is there but no container the
+  walk reached names it as a child.
 
 A walk that is not applied, as when the library is unavailable, judges nothing missing. A walk that
 finds an indexed container's last path holding a sidecar that names another container forgets the
@@ -128,7 +130,8 @@ list cannot disagree. The section's own name shows the number of entries across 
 
 ## Vocabulary
 
-- **Missing:** kept by the index, reached by no applied walk, with a reason, `gone` or `unreached`.
+- **Missing:** kept by the index, reached by no applied walk, with a reason: `gone` where its own
+  sidecar went, `unreached` where it went with a container above it or nothing names it.
 - **Forget:** the operator's removal of a missing container and those grouped beneath it.
 - **Attention:** what a library needs, counted by kind and listed by entry.
 - **Digest:** the hash of a container as SmdKit writes it, without what only the library says.
