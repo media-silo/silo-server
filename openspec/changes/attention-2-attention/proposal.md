@@ -14,7 +14,8 @@ library with smddb only by reading every container. Proposal:
   and the missing containers and findings a page at a time, each grouped by the highest container
   it is under.
 - `GET /v1/libraries/{library}/digests` answers each container the library holds with the digest of
-  its own document as SmdKit writes it, a page at a time.
+  its own document as SmdKit writes it, less the fields smddb never takes, which it names, a page at
+  a time.
 
 ## Impact
 - Added: a library's attention is counted and paged; a library's containers are digested.

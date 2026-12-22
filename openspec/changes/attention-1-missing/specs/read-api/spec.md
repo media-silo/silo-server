@@ -81,18 +81,28 @@ The silo SHALL keep a record of each container a walk judges missing, per
 [index](../index/spec.md), in the state directory and outside the index: its library, id, reason,
 the time a walk first missed it, the path and bytes of its sidecar as last read, and its parent. A
 record SHALL be written once the walk that judged it missing is applied, and dropped when a walk
-reaches the container again or the operator forgets it. A missing container SHALL be read at every
-route that reads a container — among its parent's children, as a root when it was one, by id, and
-within its library — as its record says, and every `ContainerSummary` and container answer for it
-SHALL carry `missing`, with its `reason`, `since` and `path`. A container that is not missing SHALL
-carry no `missing`. The media route SHALL answer 503 for a presentation of a missing container, as it
+reaches the container again or the operator forgets it. A missing container SHALL be read as its
+record says within its library, at `GET /v1/libraries/{library}/containers` and its routes, among its
+parent's children and as a root when it was one, and by id at `GET /v1/containers/{id}`. The listings
+other clients browse — `GET /v1/containers`, the `children` of a container at `GET
+/v1/containers/{id}`, `GET /v1/lookup` and `GET /v1/search` — SHALL leave it out, unless the request
+carries `missing=include`. Every `ContainerSummary` and container answer for a missing container SHALL
+carry `missing`, with its `reason`, `since` and `path`; a container that is not missing SHALL carry no
+`missing`, and a summary's `hasChildren` SHALL count a missing child only where missing children are
+listed. The media route SHALL answer 503 for a presentation of a missing container, as it
 answers for an unavailable library's, and SHALL NOT refresh it.
 
 #### Scenario: a season's folder moved out of the library
 - **WHEN** a season's folder is moved out of its library and a walk runs
-- **THEN** the series still answers the season among its children, with `missing` of reason `gone`,
-  the season answers its episodes with `missing` of reason `unreached`, and an episode's
+- **THEN** the library still answers the season among the series' children, with `missing` of
+  reason `gone`, and the season's episodes with `missing` of reason `unreached`, and an episode's
   presentation's media answers 503
+
+#### Scenario: a player browsing
+- **WHEN** a season is missing, and a client reads its series at `GET /v1/containers/{id}`, then
+  again with `missing=include`, then reads the season by id
+- **THEN** the first answer's children leave the season out, the second's carry it with `missing`,
+  and the season answers 200 with `missing`
 
 #### Scenario: a silo restarted
 - **WHEN** a container is missing and the silo is stopped and started again

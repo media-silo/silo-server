@@ -4,13 +4,13 @@
 ## RENAMED Requirements
 
 - FROM: `### Requirement: The console shows a library's out-of-date presentations`
-- TO: `### Requirement: The console's Out of Date section lists what each library needs, with what settles it`
+- TO: `### Requirement: The console's Pending Actions section lists what each library needs, with what settles it`
 
 ## MODIFIED Requirements
 
-### Requirement: The console's Out of Date section lists what each library needs, with what settles it
-For each library of a silo classified with access, SiloAdmin's Out of Date section SHALL list what the
-library needs in three sections, each entry with the action that settles it, and SHALL count every
+### Requirement: The console's Pending Actions section lists what each library needs, with what settles it
+SiloAdmin's Pending Actions section, which takes the place of Out of Date, SHALL list, for each
+library of a silo classified with access, what the library needs in three sections, each entry with the action that settles it, and SHALL count every
 section's entries beside the library and the section's own name.
 
 - **Rules:** the library's out-of-date presentations as the silo's report gives them — each with its
@@ -20,7 +20,7 @@ section's entries beside the library and the section's own name.
   are still to be checked. An entry SHALL open its container. The section SHALL make nothing again.
 - **smddb:** the containers the library holds whose ids the console's clone of smddb does not hold,
   each offered to be proposed, and those whose digests differ from smddb's record, each offered to be
-  compared, then taken from smddb or proposed. With no clone named, the section SHALL say so, as the
+  compared, then taken from smddb or proposed. A field smddb never takes SHALL be no difference. With no clone named, the section SHALL say so, as the
   smddb actions do.
 - **Disk:** the library's attention as the silo answers it — its missing containers, each offered to
   be forgotten or opened in the tree, and its last walk's findings by kind, each with its kind's
@@ -94,10 +94,13 @@ active and when the operator asks. The console SHALL NOT clone, pull, commit or 
 folder named, or one whose containers cannot be read, the console's smddb actions SHALL be
 unavailable and SHALL say why. For each container a library holds, the browser SHALL say whether
 the clone holds the same id and, when it does, whether the library's own fields match smddb's
-record or differ from it, comparing the two documents without asking the silo. To learn which of a
-library's containers differ, the console SHALL compare the library's digests, as the silo answers
-them, with the digest of each of the clone's containers as SmdKit's `ContainerFile` writes it, and
-SHALL read in full only the containers whose digests differ, to say how they differ.
+record or differ from it, comparing the two documents without asking the silo. A field the
+library's sidecar attributes to a provider whose content is not CC0, which smddb never takes, SHALL
+be no difference: the library's container is compared as smddb may take it, with each such field as
+smddb's record holds it. To learn which of a library's containers differ, the console SHALL compare
+the library's digests, as the silo answers them, with the digest of each of the clone's containers as
+SmdKit's `ContainerFile` writes it, less the fields the library's digest names as omitted, and SHALL
+read in full only the containers whose digests differ, to say how they differ.
 
 #### Scenario: a container corrected in the library
 - **WHEN** the operator has corrected a container's year in a library, and the clone holds the
@@ -107,6 +110,11 @@ SHALL read in full only the containers whose digests differ, to say how they dif
 #### Scenario: no clone named
 - **WHEN** the console's settings name no clone
 - **THEN** the smddb actions are unavailable, and say that no clone is named
+
+#### Scenario: an outline read from TMDb
+- **WHEN** a library's film carries an outline its sidecar attributes to TMDb, and smddb's record of
+  the film holds another outline and is otherwise the same
+- **THEN** the browser says the film matches smddb's record, and the smddb section does not list it
 
 #### Scenario: a large library compared
 - **WHEN** a library holds two thousand containers, of which three differ from the clone

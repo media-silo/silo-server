@@ -15,7 +15,9 @@ path now holds another container's sidecar is never removed. Proposal:
 - A container whose last path holds a sidecar naming another container is forgotten by the walk, as
   #259 forgets it at the read.
 - A missing container found again is no longer missing.
-- Every read route carries `missing`, and a missing container's presentations answer 503.
+- A missing container is read within its library and by id, with `missing`; the roots, children,
+  lookup and search other clients browse leave it out unless asked with `missing=include`; its
+  presentations answer 503.
 - `DELETE /v1/libraries/{library}/missing/{id}` forgets a missing container and those missing
   beneath it.
 - A walk's report counts `missing` and `found`, and each finding carries a `kind` and its `container`.
