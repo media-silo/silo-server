@@ -167,6 +167,18 @@ extension AdminConsole {
         }
     }
 
+    /// Forgets a container the library's walk no longer reaches, with those missing beneath it because it
+    /// is. Nothing on disk is touched. Refused, in words, for one the walk reached.
+    public func forgetMissing(_ container: String, in library: String, on silo: Silo) async throws {
+        do {
+            try await withOperator(silo) { try await $0.forgetMissing(container, in: library) }
+        } catch SiloClientError.status(409, _) {
+            throw SettingsRefused(reason: "the library's last walk reached it, so it is not missing")
+        } catch SiloClientError.status(404, _) {
+            throw SettingsRefused(reason: "the library no longer holds the container")
+        }
+    }
+
     /// Removes a kind of a container's artwork.
     public func removeArtwork(_ kind: String, of container: String, in library: String, on silo: Silo) async throws {
         do {

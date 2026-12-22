@@ -11,10 +11,10 @@ on each container, and its walk's findings only on the container they are about.
 ## What Changes
 - The Out of Date section becomes Pending Actions, and lists, for each library, three sections:
   rules, smddb and disk, each entry grouped by container and with the action that settles it.
-- The library's tree labels a missing container *Missing*.
 - The console compares a library with smddb by digest, and reads in full only the containers whose
   digests differ; a field smddb never takes is no difference.
 
 ## Impact
 - Renamed and modified: the console shows a library's out-of-date presentations.
-- Modified: the console shows each library's containers; the console reads smddb from a clone.
+- Modified: the console reads smddb from a clone. The label of a missing container went ahead in
+  attention-3-missing-label.

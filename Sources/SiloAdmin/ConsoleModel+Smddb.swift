@@ -109,6 +109,7 @@ extension ConsoleModel {
 
     /// Takes smddb's record of an opened container in, as an edit draft based on the library's sidecar.
     func takeSmddbRecord(of key: ContainerKey) async {
+        guard !refusedAsMissing(key) else { return }
         guard let silo = silos.first(where: { $0.id == key.silo }),
             case .differs(let record)? = standings[key]
         else { return }

@@ -30,6 +30,7 @@ extension ConsoleModel {
     /// read, and, for a walk rooted below a series, the series' specials read beside it. A difference of
     /// the root given is ticked once the root is read.
     func review(_ key: ContainerKey, on silo: AdminConsole.Silo, choosing: String? = nil) async {
+        guard !refusedAsMissing(key) else { return }
         // A walk this Mac keeps for the container is offered to be resumed, or started again.
         if let kept = console.reviewWalks.walk(rootedAt: key.container, in: key.library, of: silo.id) {
             walking = Walking(

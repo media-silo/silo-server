@@ -171,9 +171,17 @@ private struct ContainerNode: View {
         }
     }
 
+    /// As the container's own reading says once it is opened, and as its summary says before.
+    private var missing: SiloClient.Missing? {
+        model.containers[key].map { $0.container.missing } ?? summary.missing
+    }
+
     private var label: some View {
         HStack {
-            Text(summary.displayTitle)
+            Text(summary.displayTitle).foregroundStyle(missing == nil ? .primary : .secondary)
+            if let missing {
+                MissingBadge(missing: missing)
+            }
             if !summary.listed {
                 Text("unlisted").font(.caption).foregroundStyle(.secondary)
             }
@@ -188,6 +196,53 @@ private struct ContainerNode: View {
                 .foregroundStyle(findings.contains { $0.severity == .error } ? .red : .orange)
             }
         }
+    }
+}
+
+/// *Missing*, beside a container in the tree the library's walk no longer reaches.
+private struct MissingBadge: View {
+    let missing: SiloClient.Missing
+
+    var body: some View {
+        Text("Missing")
+            .font(.caption.bold())
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(.orange.opacity(0.18), in: Capsule())
+            .foregroundStyle(.orange)
+            .help(MissingBanner.reason(of: missing))
+    }
+}
+
+/// Why a container is missing, since when, and where it was, above what the console last read of it.
+private struct MissingBanner: View {
+    let missing: SiloClient.Missing
+
+    static func reason(of missing: SiloClient.Missing) -> String {
+        switch missing.reason {
+        case "gone": "Its sidecar is no longer in the library"
+        case "unreached": "The walk no longer reaches its sidecar: a container above it is missing, or nothing names it"
+        default: "The walk no longer reaches it"
+        }
+    }
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Missing since \(missing.since.formatted(date: .abbreviated, time: .shortened))").bold()
+                Text("\(Self.reason(of: missing)). Last read at \(missing.path).").textSelection(.enabled)
+                Text(
+                    "Shown as it was last read, and not changed. Put its folder back for the next walk to find it, or forget it."
+                )
+                .foregroundStyle(.secondary)
+            }
+            .font(.caption)
+        } icon: {
+            Image(systemName: "questionmark.folder").foregroundStyle(.orange)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -213,6 +268,8 @@ struct ContainerDetail: View {
     let model: ConsoleModel
 
     private var container: SiloClient.Container { opened.container.container }
+    private var missing: SiloClient.Missing? { opened.container.missing }
+    @State private var forgetting = false
 
     var body: some View {
         ScrollView {
@@ -226,8 +283,26 @@ struct ContainerDetail: View {
                         .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     }
                     Spacer()
-                    Button(model.containerDraft(for: key) == nil ? "Edit…" : "Open Draft") { model.editContainer(key) }
+                    if missing == nil {
+                        Button(model.containerDraft(for: key) == nil ? "Edit…" : "Open Draft") {
+                            model.editContainer(key)
+                        }
                         .buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Forget…", role: .destructive) { forgetting = true }
+                            .confirmationDialog(
+                                "Forget \(container.displayTitle)?",
+                                isPresented: $forgetting
+                            ) {
+                                Button("Forget", role: .destructive) { Task { await model.forgetMissing(key) } }
+                            } message: {
+                                Text(Self.forgetMessage(model.forgotten(with: key)))
+                            }
+                    }
+                }
+
+                if let missing {
+                    MissingBanner(missing: missing)
                 }
 
                 HStack {
@@ -266,6 +341,8 @@ struct ContainerDetail: View {
                         .disabled(model.database == nil)
                     }
                 }
+                // A missing container's sidecar is not there to write to: nothing here changes it.
+                .disabled(missing != nil)
 
                 if !opened.findings.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -274,7 +351,9 @@ struct ContainerDetail: View {
                     }
                 }
 
-                if container.type != "series", let silo = model.silos.first(where: { $0.id == key.silo }) {
+                if container.type != "series", missing == nil,
+                    let silo = model.silos.first(where: { $0.id == key.silo })
+                {
                     Button("Review…") { Task { await model.review(key, on: silo) } }
                         .disabled(model.database == nil)
                         .help(
@@ -289,6 +368,7 @@ struct ContainerDetail: View {
                     record: Self.record(of: container),
                     model: model
                 )
+                .disabled(missing != nil)
 
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                     field("Title", container.title)
@@ -334,18 +414,21 @@ struct ContainerDetail: View {
                 if !container.children.isEmpty {
                     GroupBox("Children") {
                         ForEach(container.children) { child in
-                            Button(child.displayTitle) {
-                                Task {
-                                    await model.select(
-                                        ConsoleModel.ContainerKey(
-                                            silo: key.silo,
-                                            library: key.library,
-                                            container: child.id
+                            HStack {
+                                Button(child.displayTitle) {
+                                    Task {
+                                        await model.select(
+                                            ConsoleModel.ContainerKey(
+                                                silo: key.silo,
+                                                library: key.library,
+                                                container: child.id
+                                            )
                                         )
-                                    )
+                                    }
                                 }
+                                .buttonStyle(.link)
+                                if let missing = child.missing { MissingBadge(missing: missing) }
                             }
-                            .buttonStyle(.link)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
@@ -353,6 +436,16 @@ struct ContainerDetail: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// What forgetting says it forgets: the container, and those missing beneath it the console has read.
+    static func forgetMessage(_ names: [String]) -> String {
+        let beneath = names.dropFirst()
+        let also =
+            beneath.isEmpty
+            ? "" : " With it go the \(beneath.count) missing beneath it: \(beneath.joined(separator: ", "))."
+        return "The silo stops holding it, its presentations and its last reading.\(also) Nothing on disk is touched;"
+            + " a walk that reaches its sidecar again reads it as new."
     }
 
     @ViewBuilder

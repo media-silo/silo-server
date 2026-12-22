@@ -6,6 +6,24 @@ import Foundation
 // MARK: - Containers
 
 extension SiloClient {
+    /// A container the library's walk no longer reaches, kept by the silo as it was last read until a
+    /// walk reaches it again or the operator forgets it. `Attention.md`.
+    public struct Missing: Hashable, Sendable, Codable {
+        /// `gone` where its own sidecar went; `unreached` where it went with a container above it, or
+        /// nothing names it.
+        public var reason: String
+        /// When a walk first missed it.
+        public var since: Date
+        /// Its sidecar, relative to the library root, as it was last read.
+        public var path: String
+
+        public init(reason: String, since: Date, path: String) {
+            self.reason = reason
+            self.since = since
+            self.path = path
+        }
+    }
+
     /// A container as a summary: what a library's list of its containers, and a container's children,
     /// say of each.
     public struct ContainerSummary: Hashable, Sendable, Codable, Identifiable {
@@ -21,6 +39,8 @@ extension SiloClient {
         public var parent: String?
         /// Whether the library holds any container beneath this one; nil from a silo that does not say.
         public var hasChildren: Bool?
+        /// Why and since when the walk no longer reaches it, when it does not.
+        public var missing: Missing?
 
         /// Says what a later reading of the container itself says of it.
         public mutating func take(_ container: Container) {
@@ -32,6 +52,7 @@ extension SiloClient {
             outline = container.outline
             listed = container.listed
             hasChildren = !container.children.isEmpty
+            missing = container.missing
         }
     }
 
@@ -131,11 +152,13 @@ extension SiloClient {
         public var externalRefs: [ExternalRef]
         /// None from a silo that records none.
         public var attributions: [Attribution]
+        /// Why and since when the walk no longer reaches it, when it does not.
+        public var missing: Missing?
 
         private enum CodingKeys: String, CodingKey {
             case id, library, type, title, displayTitle, year, typeLabel, outline, listed, parent
             case defaultAlternative, alternatives, features, sequences, extrasAnchor, extras, children
-            case externalRefs, attributions
+            case externalRefs, attributions, missing
         }
 
         public init(from decoder: any Decoder) throws {
@@ -159,6 +182,7 @@ extension SiloClient {
             children = try container.decode([ContainerSummary].self, forKey: .children)
             externalRefs = try container.decode([ExternalRef].self, forKey: .externalRefs)
             attributions = try container.decodeIfPresent([Attribution].self, forKey: .attributions) ?? []
+            missing = try container.decodeIfPresent(Missing.self, forKey: .missing)
         }
     }
 
@@ -172,6 +196,9 @@ extension SiloClient {
         public var container: Container
         /// The references the library's sidecar declines; none from a silo that records none.
         public var declined: [Container.ExternalRef]
+        /// Why and since when the walk no longer reaches it, when it does not: then it is read as it was
+        /// last read, and nothing is written to it.
+        public var missing: Missing?
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -181,6 +208,7 @@ extension SiloClient {
             artwork = try container.decode([String].self, forKey: .artwork)
             self.container = try container.decode(Container.self, forKey: .container)
             declined = try container.decodeIfPresent([Container.ExternalRef].self, forKey: .declined) ?? []
+            missing = try container.decodeIfPresent(Missing.self, forKey: .missing)
         }
     }
 
@@ -248,6 +276,19 @@ extension SiloClient {
 
     /// The artwork kinds a container's folder may hold, in the order the silo lists them.
     public static let artworkKinds = ["poster", "fanart", "banner", "logo", "thumb"]
+
+    /// Forgets a container the library's walk no longer reaches, with the containers missing beneath it
+    /// because it is. Refused with `status(409, _)` for one the walk reached. Operator only.
+    public func forgetMissing(_ container: String, in library: String) async throws {
+        let (data, status) = try await request(
+            "DELETE",
+            "/v1/libraries/\(library)/missing/\(container)",
+            body: Nothing?.none
+        )
+        guard (200..<300).contains(status) else {
+            throw SiloClientError.status(status, String(decoding: data, as: UTF8.self))
+        }
+    }
 
     /// The containers at the top of a library, listed or not.
     public func containers(in library: String) async throws -> [ContainerSummary] {
