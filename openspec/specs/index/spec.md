@@ -66,7 +66,9 @@ folder without a `container.smd` — descending into the children each sidecar d
 sidecar whose recorded modification time and size are unchanged SHALL NOT be read again;
 its children are taken from the index instead, and a parent that moved is corrected. One
 sidecar's read SHALL replace everything the index holds for its container — row, items,
-presentations, external references and sidecar record — in one write. Containers whose
+presentations, external references and sidecar record — in one write. When the sidecar named another
+container when it was last read, its id changed where it stands, that write SHALL also forget the
+container the index held for its folder under the old id. Containers whose
 sidecars the walk no longer reaches SHALL be removed. A sidecar on disk that nothing
 references SHALL be reported as a warning; an unreadable sidecar, a child whose id is not
 what its parent expects, and a child path that escapes its container's folder or does not
@@ -110,6 +112,12 @@ for a presentation whose file it finds missing, before answering.
   series and the warning `a sidecar nothing references` on the now-orphaned serial, and the
   index forgets both containers
 
+#### Scenario: a container given a new id where it stands
+- **WHEN** a serial's sidecar is given a new id in place, its season's sidecar names the new id, and
+  a scan runs
+- **THEN** the report reads 2 with no findings, the index holds the serial under the new id alone,
+  as the season's one child with its presentation, and holds nothing under the old id
+
 #### Scenario: a change behind the server's back
 - **WHEN** a sidecar is changed on disk by something other than the server
 - **THEN** the next five-minute walk reads it, with nobody asking
@@ -125,7 +133,8 @@ for a presentation whose file it finds missing, before answering.
 - **THEN** the library is walked once, and both share its report
 
 Pinned by: `Tests/SiloStoreTests/IndexTests.swift` (`aScanIndexesWhatThePlacerWrote`,
-`aSecondScanReadsOnlyWhatChanged`, `anEmptyMountPointForgetsNothing`),
+`aSecondScanReadsOnlyWhatChanged`, `aContainerGivenANewIdInPlaceIsHeldOnceUnderIt`,
+`anEmptyMountPointForgetsNothing`),
 `Tests/SiloTests/LibrariesTests.swift` (`aChangeBehindTheServersBackIsReadAtTheNextTick`,
 `walksAskedForTogetherWalkOnce`, `aDriveLateToMountIsUnavailableAndTheRestAreServed`),
 `Tests/SiloTests/ServerTests.swift` (`aMissingFileRefreshesItsContainer`). The tick's five minutes,
