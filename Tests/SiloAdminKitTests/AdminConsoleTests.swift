@@ -1430,6 +1430,76 @@ struct AdminConsoleTests {
         }
     }
 
+    /// A container the library's walk no longer reaches reads with why and since when, in the library's
+    /// list and by itself, and is forgotten through the operator's route; one the walk reached is
+    /// refused in words. `Attention.md`.
+    @Test func aMissingContainerReadsAsMissingAndIsForgotten() async throws {
+        let film = "0000000000000014"
+        let forgotten = Mutex(false)
+        let missing = #""missing":{"reason":"gone","since":"2026-12-22T10:00:00Z","path":"Alien (1997)/container.smd"}"#
+        let passkeys = InMemoryPasskeyStore()
+        passkeys.store("held", for: "home")
+        let console = Self.console(
+            passkeys: passkeys,
+            discovered: [DiscoveredSilo(name: "Home Silo", host: "home.local", port: 8742)]
+        ) { request in
+            guard let url = request.url else { return nil }
+            switch (request.httpMethod ?? "GET", url.path) {
+            case (_, "/v1/server"): return (200, Data(Self.serverInfo("home", "Home Silo", bootstrap: false).utf8))
+            case (_, "/v1/operator"): return (200, Data(Self.active.utf8))
+            case ("GET", "/v1/libraries/films/containers"):
+                return (
+                    200,
+                    Data(
+                        #"[{"id":"\#(film)","library":"films","type":"movie","title":"Alien","displayTitle":"Alien (1979)","listed":true,\#(missing)}]"#
+                            .utf8
+                    )
+                )
+            case ("GET", "/v1/libraries/films/containers/\(film)"):
+                let container =
+                    #"{"id":"\#(film)","library":"films","type":"movie","title":"Alien","displayTitle":"Alien (1979)","listed":true,"alternatives":[],"features":[],"sequences":[],"extras":[],"children":[],"externalRefs":[],\#(missing)}"#
+                return (
+                    200,
+                    Data(
+                        #"{"library":"films","path":"Alien (1997)/container.smd","digest":"1","artwork":[],"container":\#(container),\#(missing)}"#
+                            .utf8
+                    )
+                )
+            case ("GET", "/v1/libraries/films/containers/\(film)/smd"): return (200, Data("<container/>".utf8))
+            case ("DELETE", "/v1/libraries/films/missing/\(film)"):
+                forgotten.withLock { $0 = true }
+                return (204, Data())
+            case ("DELETE", "/v1/libraries/films/missing/0000000000000015"):
+                return (409, Data(#"{"detail":"it is not missing"}"#.utf8))
+            default: return (404, Data())
+            }
+        }
+        let home = try #require(await console.refresh().first { $0.id == "home" })
+        let expected = SiloClient.Missing(
+            reason: "gone",
+            since: try #require(ISO8601DateFormatter().date(from: "2026-12-22T10:00:00Z")),
+            path: "Alien (1997)/container.smd"
+        )
+
+        #expect(try await console.containers(in: "films", of: home).map(\.missing) == [expected])
+        let opened = try await console.open(container: film, in: "films", of: home)
+        #expect(opened.container.missing == expected)
+        #expect(opened.container.container.missing == expected)
+        var summary = try #require(try await console.containers(in: "films", of: home).first)
+        summary.missing = nil
+        summary.take(opened.container.container)
+        #expect(summary.missing == expected, "a later reading of the container says it is missing")
+
+        try await console.forgetMissing(film, in: "films", on: home)
+        #expect(forgotten.withLock { $0 })
+        await #expect(throws: AdminConsole.SettingsRefused.self, "one the walk reached is not missing") {
+            try await console.forgetMissing("0000000000000015", in: "films", on: home)
+        }
+        await #expect(throws: AdminConsole.SettingsRefused.self, "one the library does not hold") {
+            try await console.forgetMissing("0000000000000016", in: "films", on: home)
+        }
+    }
+
     /// The console reads a library's containers and one container as its sidecar says it, with the
     /// last walk's findings on that sidecar alone; a draft of an edit is kept on this Mac, checked by a
     /// dry run, refused with the silo's findings, stored onto its base, and kept when another edit

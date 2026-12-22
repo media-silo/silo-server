@@ -747,6 +747,12 @@ extension ConsoleModel {
         }
     }
 
+    /// Drops a container's reading: the silo has forgotten it.
+    func dropReading(of key: ContainerKey) {
+        containers[key] = nil
+        standings[key] = nil
+    }
+
     /// Reads again the containers of a library that have been read already, as a walk's store may have
     /// edited any of them.
     func openAgain(in library: String, of silo: AdminConsole.Silo) async {
@@ -798,7 +804,7 @@ extension ConsoleModel {
     /// Edits a container: its kept draft, or a new one based on the sidecar as last read, opened and
     /// checked by the silo at once.
     func editContainer(_ key: ContainerKey) {
-        guard let silo = silos.first(where: { $0.id == key.silo }) else { return }
+        guard let silo = silos.first(where: { $0.id == key.silo }), !refusedAsMissing(key) else { return }
         if let kept = containerDraft(for: key) {
             editingContainer[silo.id] = kept.id
             if containerChecks[kept.id] == nil { scheduleContainerCheck(of: kept.id, for: silo, after: .zero) }

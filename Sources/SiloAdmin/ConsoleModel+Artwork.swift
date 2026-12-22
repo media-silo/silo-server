@@ -25,6 +25,7 @@ extension ConsoleModel {
     }
 
     private func artwork(of key: ContainerKey, _ change: () async throws -> Void) async {
+        guard !refusedAsMissing(key) else { return }
         do {
             try await change()
         } catch let refused as AdminConsole.SettingsRefused {
