@@ -3587,12 +3587,17 @@ components:
 
     Participant:
       type: object
-      required: [name, externalRefs]
+      required: [name, roles, externalRefs]
       properties:
         name:
           type: string
-        role:
-          type: string
+        roles:
+          type: array
+          description: >-
+            What the person is to the programme, in the order credited: the characters played for
+            the cast, the jobs done for the crew. Empty when the credit gives none.
+          items:
+            type: string
         externalRefs:
           type: array
           description: Who the person is, where a provider knows them.

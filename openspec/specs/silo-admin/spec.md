@@ -2026,8 +2026,9 @@ nothing yet, as the rest of the shell is.
 Wikidata's reading of a season or a serial SHALL draft each episode it holds as a container of type
 `episode` beneath it, in Wikidata's order, holding one sequence `main` of one leaf `episode` of type
 `episode`. The episode's container SHALL carry its label as its title, its publication date as its
-`premiered`, its cast members as its cast, each with the character they play, its directors and then
-its screenwriters as its crew, with the roles `Director` and `Writer`, a `wikidata` reference and
+`premiered`, its cast members as its cast, each person once with the characters they play, its
+directors and then its screenwriters as its crew, each person once with the roles `Director` and
+`Writer`, one who did both holding `Director` and then `Writer`, a `wikidata` reference and
 each provider's id Wikidata holds for it, and for each participant a `wikidata` reference and the
 other ids Wikidata holds for them. Its outline SHALL be TMDb's overview of the episode in the TMDb
 season it is read through, matched by the TMDb episode id Wikidata holds, and attributed to `tmdb`
@@ -2046,9 +2047,12 @@ references at its own stop. A held episode SHALL be read against Wikidata's item
 reference, or, carrying none, as the episode of what it is beneath that carries another id it carries,
 and then offered Wikidata's id. Its differences SHALL list each of its title, outline, first date, cast,
 and directors and writers that its provider has a value for and its container lacks or holds
-differently; crew of another job SHALL NOT be offered for removal. Storing the walk SHALL edit a held
-episode with each field chosen replaced by its provider's, its directors and writers replaced and the
-rest of its crew kept after them, and the rest as the library held them; an outline chosen SHALL be
+differently, its crew compared by the roles `Director` and `Writer` alone; a crew member's other jobs
+SHALL NOT be offered for removal. Storing the walk SHALL edit a held
+episode with each field chosen replaced by its provider's, its directors and writers replaced and each
+crew member's other jobs kept, beside Wikidata's credit for that person when the two share a reference
+and otherwise after Wikidata's crew, a member holding no role kept as they were, and the rest as the
+library held them; an outline chosen SHALL be
 attributed to the episode's TMDb id with the day it was read. With no TMDb token, every fact SHALL
 still be offered. Renaming the primary sequences beneath a stop SHALL leave an episode's own sequence
 as it is.
@@ -2064,6 +2068,18 @@ as it is.
 - **WHEN** an episode Wikidata lists one director and one screenwriter for is drafted
 - **THEN** its crew holds the director and then the screenwriter, with the roles `Director` and
   `Writer`, each carrying their Wikidata id
+
+#### Scenario: a person who directed and wrote
+- **WHEN** an episode Wikidata lists one person as both a director and a screenwriter for, and one actor
+  as two characters, is drafted
+- **THEN** its crew holds that person once, with the roles `Director` and then `Writer`, and its cast
+  holds the actor once with both characters
+
+#### Scenario: a held writer who also produced
+- **WHEN** a held episode's crew holds a producer, and a writer who also produced carrying the Wikidata id
+  of Wikidata's screenwriter, and its crew is taken
+- **THEN** storing the walk gives it Wikidata's director, the writer with the roles `Writer` and then
+  `Producer`, and the producer after them, and the episode compared again offers no crew
 
 #### Scenario: a new episode with its fields left out
 - **WHEN** a new episode's stop is confirmed with its outline, first date and cast unticked, and the
@@ -2089,7 +2105,7 @@ as it is.
   of it
 
 Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift` (`aSeasonsEpisodesAreDraftedAsContainers`,
-`aHeldEpisodeIsOfferedEachFieldItsProviderHas`, `aHeldSeasonsEpisodesAreStopsBeneathIt`,
+`aPersonIsDraftedOnceWithEachOfTheirRoles`, `aHeldEpisodeIsOfferedEachFieldItsProviderHas`, `aHeldSeasonsEpisodesAreStopsBeneathIt`,
 `aStopsPrimarySequenceIsRenamedBeneathItAndGivenToItsGroups`);
 `Tests/SiloAdminKitTests/WikidataClientTests.swift` (`aSeasonIsReadAsItsEpisodesInOrder`).
 

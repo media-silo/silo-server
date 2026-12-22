@@ -102,16 +102,22 @@ struct DifferenceLabel: View {
         return " [\(size.width)x\(size.height)px]"
     }
 
-    /// The cast, each with the character they play: `Billie Piper as Rose Tyler; …`.
+    /// The cast, each with the characters they play: `Billie Piper as Rose Tyler; …`, and one who plays
+    /// two as `… as Rose Tyler and Bad Wolf`.
     static func cast(_ people: [ReviewWalk.Person]) -> String {
-        people.map { person in person.role.map { "\(person.name) as \($0)" } ?? person.name }
-            .joined(separator: "; ")
+        people.map { person in
+            person.roles.isEmpty ? person.name : "\(person.name) as \(person.roles.joined(separator: " and "))"
+        }
+        .joined(separator: "; ")
     }
 
-    /// The crew, each with the job they did: `Keith Boak [Director], Russell T Davies [Writer]`.
+    /// The crew, each with the jobs they did: `Keith Boak [Director], Russell T Davies [Writer]`, and one
+    /// who did two as `… [Director, Writer]`.
     static func crew(_ people: [ReviewWalk.Person]) -> String {
-        people.map { person in person.role.map { "\(person.name) [\($0)]" } ?? person.name }
-            .joined(separator: ", ")
+        people.map { person in
+            person.roles.isEmpty ? person.name : "\(person.name) [\(person.roles.joined(separator: ", "))]"
+        }
+        .joined(separator: ", ")
     }
 }
 #endif

@@ -21,18 +21,23 @@ struct DifferenceGroupsTests {
         #expect(!reference.isField)
     }
 
-    /// The crew is said each with their job in brackets, and the cast each as the character they play.
+    /// The crew is said each with their jobs in brackets, and the cast each as the characters they play.
     @Test func creditsAreSaidWithEachRole() {
         let crew = [
-            ReviewWalk.Person(name: "Keith Boak", role: "Director"),
-            ReviewWalk.Person(name: "Russell T Davies", role: "Writer"),
+            ReviewWalk.Person(name: "Keith Boak", roles: ["Director"]),
+            ReviewWalk.Person(name: "Russell T Davies", roles: ["Writer"]),
             ReviewWalk.Person(name: "Phil Collinson"),
         ]
         #expect(DifferenceLabel.crew(crew) == "Keith Boak [Director], Russell T Davies [Writer], Phil Collinson")
         let cast = [
-            ReviewWalk.Person(name: "Billie Piper", role: "Rose Tyler"), ReviewWalk.Person(name: "Noel Clarke"),
+            ReviewWalk.Person(name: "Billie Piper", roles: ["Rose Tyler"]), ReviewWalk.Person(name: "Noel Clarke"),
         ]
         #expect(DifferenceLabel.cast(cast) == "Billie Piper as Rose Tyler; Noel Clarke")
+
+        let both = [ReviewWalk.Person(name: "Matt Duffer", roles: ["Director", "Writer"])]
+        #expect(DifferenceLabel.crew(both) == "Matt Duffer [Director, Writer]", "two jobs in one pair of brackets")
+        let twice = [ReviewWalk.Person(name: "Jamie Campbell Bower", roles: ["Henry Creel", "Vecna"])]
+        #expect(DifferenceLabel.cast(twice) == "Jamie Campbell Bower as Henry Creel and Vecna")
     }
 }
 #endif

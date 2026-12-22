@@ -523,7 +523,7 @@ private struct ReferencesEditor: View {
     }
 }
 
-/// A container's cast or crew: each person's name and role, and the ids providers give them.
+/// A container's cast or crew: each person's name and roles, and the ids providers give them.
 /// Against a base, each person is marked as the references are, added or changed with what they
 /// were and a way back, and each the base had and the draft does not is shown greyed, to be restored.
 private struct ParticipantsEditor: View {
@@ -557,15 +557,15 @@ private struct ParticipantsEditor: View {
             }
         }
         Button("Add Person", systemImage: "plus") {
-            onChange(participants + [Participant(name: "", role: newRole)])
+            onChange(participants + [Participant(name: "", roles: newRole.map { [$0] } ?? [])])
         }
     }
 
     static func describe(_ participant: Participant) -> String {
-        [participant.name, participant.role].compactMap { $0 }.joined(separator: ", ")
+        ([participant.name] + participant.roles).joined(separator: ", ")
     }
 
-    /// A person changed only in their references is not marked themselves: their name and role read
+    /// A person changed only in their references is not marked themselves: their name and roles read
     /// as they were, and the references beneath say what changed.
     private func mark(_ row: ListChange<Participant>) -> EntryMark? {
         switch row {
@@ -590,18 +590,17 @@ private struct ParticipantsEditor: View {
     ///
     /// The person's own moving and removing stand in a column of their own beside the whole entry,
     /// stacked and centred on it, so that they read as the person's and not as one reference row's;
-    /// the name row leaves the references' controls' width free, so that its role ends where their
-    /// values do.
+    /// the name row leaves the references' controls' width free, so that it ends where their values
+    /// do. Each role is a row of its own beneath the name, moved and removed as a reference is.
     private func editable(_ index: Int, base: [ExternalRef]?) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     RowIcon(systemName: "person")
                     RowField(name: "Name", text: bind(index, { $0.name }, { $0.name = $1 }))
-                        .frame(width: RowField.firstColumn)
-                    RowField(name: "Role", text: bind(index, { $0.role ?? "" }, { $0.role = $1.isEmpty ? nil : $1 }))
                     Color.clear.frame(width: RowControls.width, height: 1)
                 }
+                roles(index)
                 ReferencesEditor(references: participants[index].externalRefs, base: base) { references in
                     var changed = participants
                     changed[index].externalRefs = references
@@ -619,6 +618,38 @@ private struct ParticipantsEditor: View {
                 onChange(removed)
             }
             .help("Move or remove \(Self.describe(participants[index]))")
+        }
+    }
+
+    /// A person's roles, one row each in the order credited, and a way to add another.
+    @ViewBuilder private func roles(_ index: Int) -> some View {
+        let roles = participants[index].roles
+        ForEach(Array(roles.indices), id: \.self) { role in
+            HStack {
+                RowIcon(systemName: "tag")
+                RowField(
+                    name: "Role",
+                    text: bind(
+                        index,
+                        { $0.roles.indices.contains(role) ? $0.roles[role] : "" },
+                        { $0.roles[role] = $1 }
+                    )
+                )
+                RowControls(index: role, count: roles.count) { from, destination in
+                    var moved = participants
+                    moved[index].roles.swapAt(from, destination)
+                    onChange(moved)
+                } remove: {
+                    var removed = participants
+                    removed[index].roles.remove(at: role)
+                    onChange(removed)
+                }
+            }
+        }
+        Button("Add Role", systemImage: "plus") {
+            var added = participants
+            added[index].roles.append("")
+            onChange(added)
         }
     }
 
