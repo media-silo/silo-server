@@ -39,17 +39,26 @@ struct PendingPane: View {
     }
 }
 
-/// A section's disclosure, its name counted.
+/// A section's disclosure, its name counted, open or closed as the operator last left it.
 private struct PendingSection<Content: View>: View {
     let title: String
     let systemImage: String
     let count: Int?
+    let library: PendingLibrary
+    let silo: AdminConsole.Silo
+    let model: ConsoleModel
     @ViewBuilder let content: () -> Content
-    @State private var expanded = false
+
+    private var expanded: Binding<Bool> {
+        Binding(
+            get: { model.isPendingSectionOpen(title, of: library.library, on: silo.id) },
+            set: { model.setPendingSection(title, of: library.library, on: silo.id, open: $0) }
+        )
+    }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
-            if expanded { content() }
+        DisclosureGroup(isExpanded: expanded) {
+            if expanded.wrappedValue { content() }
         } label: {
             HStack {
                 Label(title, systemImage: systemImage)
@@ -84,7 +93,14 @@ private struct RulesSection: View {
     let model: ConsoleModel
 
     var body: some View {
-        PendingSection(title: "Rules", systemImage: "slider.horizontal.3", count: library.rules) {
+        PendingSection(
+            title: "Rules",
+            systemImage: "slider.horizontal.3",
+            count: library.rules,
+            library: library,
+            silo: silo,
+            model: model
+        ) {
             let pending = library.pending.outOfDate.pending
             if pending > 0 {
                 Text("\(pending) still to be checked").font(.caption).foregroundStyle(.secondary)
@@ -114,7 +130,14 @@ private struct SmddbSection: View {
     let model: ConsoleModel
 
     var body: some View {
-        PendingSection(title: "smddb", systemImage: "books.vertical", count: library.smddb?.count) {
+        PendingSection(
+            title: "smddb",
+            systemImage: "books.vertical",
+            count: library.smddb?.count,
+            library: library,
+            silo: silo,
+            model: model
+        ) {
             if let smddb = library.smddb {
                 if smddb.count == 0 {
                     Text("Every container matches smddb's record").foregroundStyle(.secondary)
@@ -139,9 +162,9 @@ private struct SmddbSection: View {
                         Text("differs from smddb's record").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button("Compare…") {
-                            Task { await model.showInLibrary(digest.id, in: library.library, on: silo) }
+                            Task { await model.takeSmddbRecord(digest.id, in: library.library, on: silo) }
                         }
-                        .help("Its standing in the library says how, and offers to take smddb's record or propose")
+                        .help("smddb's record as an edit draft, with how it differs from the library's")
                     }
                 }
             } else {
@@ -159,7 +182,14 @@ private struct DiskSection: View {
     let model: ConsoleModel
 
     var body: some View {
-        PendingSection(title: "Disk", systemImage: "internaldrive", count: library.disk) {
+        PendingSection(
+            title: "Disk",
+            systemImage: "internaldrive",
+            count: library.disk,
+            library: library,
+            silo: silo,
+            model: model
+        ) {
             let attention = library.pending.attention
             if !attention.available {
                 Text(

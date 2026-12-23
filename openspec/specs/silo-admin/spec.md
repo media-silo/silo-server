@@ -266,7 +266,9 @@ section's entries beside the library and the section's own name.
 - **smddb:** the containers the library holds whose ids the console's clone of smddb does not hold,
   grouped under the highest of them above each and offered to be proposed, as proposing that one
   proposes those beneath it; and those whose digests differ from smddb's record, each offered to be
-  compared in the library, where it is then taken from smddb or proposed. A field smddb never takes SHALL be no difference. With no clone named, the section SHALL say so, as the
+  compared, which opens smddb's record as an edit draft of the library's container in the Libraries
+  section, the difference shown, as the container's own *Take smddb's Record* does; the operator then
+  stores it, or proposes the library's to smddb instead. A field smddb never takes SHALL be no difference. With no clone named, the section SHALL say so, as the
   smddb actions do.
 - **Disk:** the library's attention as the silo answers it — its missing containers, each offered to
   be forgotten or opened in the tree, and its last walk's findings by kind, each with its kind's
@@ -279,7 +281,9 @@ The section SHALL read, when it opens and at the console's cadence while it is o
 out-of-date report, its digests and its attention's counts with the first page of its entries, and
 SHALL read the rest of the entries a page at a time as the operator scrolls to them; a group read
 across two pages SHALL be one entry. The section's own name SHALL count what every library needs.
-Forgetting a container SHALL be confirmed by the operator, naming the containers it forgets.
+Each library's sections SHALL be open or closed as the operator last left them, kept on this Mac
+between launches. Forgetting a container SHALL be confirmed by the operator, naming the containers it
+forgets.
 
 #### Scenario: a check under way
 - **WHEN** the silo's background check has twelve presentations still to check in a library
@@ -299,7 +303,8 @@ Forgetting a container SHALL be confirmed by the operator, naming the containers
 Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 (`eachLibrarysOutOfDateIsReadWithWhatIsStillToCheck`,
 `eachLibrarysPendingActionsAreReadAndComparedWithSmddbByDigest`),
-`Tests/SiloAdminTests/ConsoleModelTests.swift` (`pendingActionsAreCountedPagedAndAMissingGroupForgottenWhole`),
+`Tests/SiloAdminTests/ConsoleModelTests.swift` (`pendingActionsAreCountedPagedAndAMissingGroupForgottenWhole`,
+`aPendingSectionLeftOpenIsOpenAtTheNextLaunch`),
 `Tests/SiloTests/CheckTests.swift` (`aDraftsImpactIsWhatTheCheckFindsOnceItIsInForce`). The pane
 itself, and the actions that hand over to the Libraries section, are pinned by nothing yet, as the
 rest of the shell is.

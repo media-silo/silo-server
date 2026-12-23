@@ -121,6 +121,9 @@ final class ConsoleModel {
     var containerReview: ContainerReview?
     /// The folder on this Mac named as the clone of smddb's data repository, kept between launches.
     var smddbFolder: URL?
+    /// The Pending Actions sections the operator left open, by silo, library and section, kept between
+    /// launches.
+    var openPendingSections: Set<String> = []
     /// Why the clone cannot be read, in words, when it cannot; nil when it can.
     var smddbProblem: String?
     /// How each container opened stands against smddb's record, as last compared.
@@ -153,6 +156,7 @@ final class ConsoleModel {
         smddbFolder = UserDefaults.standard.url(forKey: Self.smddbFolderKey)
         tmdbState.language = UserDefaults.standard.string(forKey: Self.tmdbLanguageKey) ?? Self.macLanguage
         tmdbState.unticked = Set(UserDefaults.standard.stringArray(forKey: Self.untickedFieldsKey) ?? [])
+        openPendingSections = Set(UserDefaults.standard.stringArray(forKey: Self.openPendingSectionsKey) ?? [])
     }
 
     /// Browses, resolves every added address, and republishes the rows. An added address that
