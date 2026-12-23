@@ -38,6 +38,32 @@ struct DraftTests {
         #expect(changes.last?.text.contains("96k") == true)
     }
 
+    @Test func aDifferenceIsGroupedIntoHunksWithTheLinesAroundEachChange() {
+        let old = (1...20).map(String.init)
+        func hunks(_ new: [String]) -> [LineDifference.Hunk] {
+            LineDifference.hunks(
+                of: LineDifference.lines(from: old.joined(separator: "\n"), to: new.joined(separator: "\n"))
+            )
+        }
+        var apart = old
+        apart[17] = "eighteen"
+        apart.insert("new", at: 5)
+        let two = hunks(apart)
+        #expect(two.map(\.header) == ["@@ -3,6 +3,7 @@", "@@ -15,6 +16,6 @@"])
+        #expect(two.first?.lines.map(\.text) == ["3", "4", "5", "new", "6", "7", "8"])
+        #expect(two.last?.lines.map(\.text) == ["15", "16", "17", "18", "eighteen", "19", "20"])
+
+        var near = old
+        near[4] = "five"
+        near[11] = "twelve"
+        #expect(hunks(near).map(\.header) == ["@@ -2,14 +2,14 @@"], "contexts that meet are one hunk")
+        #expect(hunks(old).isEmpty)
+        #expect(
+            LineDifference.hunks(of: LineDifference.lines(from: "", to: "a\nb")).map(\.header) == ["@@ -0,0 +1,2 @@"],
+            "a new text is all added"
+        )
+    }
+
     @Test func aCopyIsRenamedAsAnEditInTheText() throws {
         let draft = Draft.copy(of: try Self.version(3, document: Self.household), as: "trial")
         #expect(draft.ruleset == "trial" && draft.base == nil, "a new ruleset, based on nothing")

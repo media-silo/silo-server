@@ -833,7 +833,7 @@ struct ContainerReviewSheet: View {
                         : "The difference from the sidecar it was based on, in \(review.draft.library). Only the container's own fields change, and its presentations and rules stay as they are; a folder whose name changes with them is moved, as listed below."
                 )
                 .foregroundStyle(.secondary)
-                DifferenceView(lines: LineDifference.changes(from: review.draft.baseText, to: review.draft.text))
+                DifferenceView(lines: review.draft.difference)
                 ContainerVerdict(check: review.check)
                 if let failure = review.failure {
                     Label(failure, systemImage: "exclamationmark.octagon")
