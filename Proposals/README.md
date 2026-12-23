@@ -126,3 +126,7 @@ deltas in `openspec/changes/`, as that README describes.
   console's Pending Actions section, in place of Out of Date, lists each library's rules, its standing
   against smddb in what smddb takes, and its disk, each entry with the action that settles it, from
   counts and pages the silo answers and digests the console compares with smddb.
+- [Authorship](Authorship.md) — an outline the operator wrote is attributed to `operator` in the
+  library's sidecar, as one of TMDb's is to TMDb, so that taking smddb's record of a container, alone or
+  with every other that differs, keeps it; it is still a difference from smddb, and still theirs to
+  propose.
