@@ -622,7 +622,8 @@ folder's path relative to the library `from` and `to`, made or as they would be 
   field the document does not have is the validator's error
   (`<subject> is attributed to <provider> but the container has none`), so an outline is not
   removed while its attribution stands.
-- An edit with `dryRun` true SHALL be answered 200 with `applied` false and write nothing.
+- An edit with `dryRun` true SHALL be answered 200 with `applied` false and write nothing, and when it
+  would apply SHALL NOT wait for a walk of the library.
 - Otherwise the silo SHALL write the sidecar; SHALL rename the container's folder when the name
   the layout gives it is no longer the folder's, recording the new path in its parent's sidecar;
   SHALL rename the folder of each child the container holds whose position among its children the
@@ -709,7 +710,8 @@ wrong bearer SHALL be 401.
 
 Pinned by: `Tests/SiloTests/ServerTests.swift` (`aContainersOwnFieldsAreEditedOntoTheSidecarRead`,
 `anEditMovesTheFoldersItRenames`, `anEditCarriesTheAttributionsOfItsFields`,
-`anEditCarriesTheRefsItDeclines`).
+`anEditCarriesTheRefsItDeclines`), `Tests/SiloTests/LibrariesTests.swift`
+(`aDryRunDoesNotWaitForTheLibrary`).
 
 ### Requirement: A container's artwork is read, put and removed by kind
 The `LibraryContainer` a library's container route answers SHALL carry `artwork`, the kinds the

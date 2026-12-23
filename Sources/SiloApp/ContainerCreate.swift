@@ -69,14 +69,12 @@ enum ContainerMaker {
             parentID = nil
         }
 
-        return try await libraries.exclusively(library) {
-            try make(
-                Request(containers: containers, parent: parentID, attributions: attributedByID),
-                in: library,
-                dryRun: dryRun,
-                index: index
-            )
+        let request = Request(containers: containers, parent: parentID, attributions: attributedByID)
+        let making: @Sendable () throws -> ContainerCreateOutcome = {
+            try make(request, in: library, dryRun: dryRun, index: index)
         }
+        guard !dryRun else { return try await libraries.dryRun(library, ahead: making, inTurn: making) }
+        return try await libraries.exclusively(library, making)
     }
 
     /// Reads a create's documents and attributions, refused as `BadCreate` when a document cannot be

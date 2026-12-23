@@ -394,6 +394,19 @@ package final class Libraries: Sendable {
         }
     }
 
+    /// Runs `ahead`, a dry run that writes neither the library nor the index, without waiting for the
+    /// library, so that asking what a write would do never waits behind a walk. One that throws may have
+    /// read a folder mid-move, or have something to record, so `body` is then asked in a turn of its own,
+    /// and its answer stands.
+    package func dryRun<T: Sendable>(
+        _ library: LibraryConfig,
+        ahead: @Sendable () throws -> T,
+        inTurn body: @Sendable () throws -> T
+    ) async throws -> T {
+        if let answer = try? ahead() { return answer }
+        return try await exclusively(library, body)
+    }
+
     /// A container's own fields changed in the index outside a walk, by an edit: what the background
     /// check reads of an item may have moved, so it is asked for a pass, as a walk that read
     /// something asks for one.
