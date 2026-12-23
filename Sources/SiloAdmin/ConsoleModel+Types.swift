@@ -62,6 +62,8 @@ extension ConsoleModel {
         var draft: ContainerDraft
         var check: AdminConsole.ContainerCheck?
         var landed: AdminConsole.OpenedContainer?
+        /// Whether a store of it is on its way to the silo, which may wait for a walk of the library.
+        var isStoring = false
         /// Why storing it failed, said in the review, since an alert cannot show over a sheet.
         var failure: String?
     }

@@ -174,6 +174,11 @@ extension ConsoleModel {
         }
     }
 
+    /// A draft's check: the dry run of making it, for a new container, or of the edit, for a held one.
+    func check(_ draft: ContainerDraft, of silo: AdminConsole.Silo) async throws -> AdminConsole.ContainerCheck {
+        draft.isNew ? try await console.check(new: draft, of: silo) : try await console.check(draft, of: silo)
+    }
+
     /// Works out proposing an opened container to smddb, for the sheet to show before anything is written.
     func beginProposal(of key: ContainerKey) async {
         guard let database, let silo = silos.first(where: { $0.id == key.silo }) else { return }

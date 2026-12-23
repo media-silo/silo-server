@@ -174,19 +174,31 @@ struct RefusalView: View {
     }
 }
 
-/// Lines of two texts' difference: removed in red, added in green, the rest as they were.
+/// Two texts' difference as a unified diff shows it: each run of changes under its place in the texts,
+/// removed lines in red and added in green, with a few unchanged lines around them.
 struct DifferenceView: View {
     let lines: [LineDifference.Line]
 
     var body: some View {
         ScrollView([.vertical, .horizontal]) {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    Text(prefix(line.kind) + line.text)
+                let hunks = LineDifference.hunks(of: lines)
+                if hunks.isEmpty {
+                    Text("No lines differ.").font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(Array(hunks.enumerated()), id: \.offset) { index, hunk in
+                    Text(hunk.header)
                         .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(line.kind == .same ? Color.secondary : Color.primary)
+                        .foregroundStyle(.blue)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(background(line.kind))
+                        .padding(.top, index == 0 ? 0 : 8)
+                    ForEach(Array(hunk.lines.enumerated()), id: \.offset) { _, line in
+                        Text(prefix(line.kind) + line.text)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(line.kind == .same ? Color.secondary : Color.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(background(line.kind))
+                    }
                 }
             }
             .padding(6)

@@ -249,6 +249,51 @@ struct LibrariesTests {
         #expect(bench.libraries.lastWalk(of: library.id)?.available == true, "the turn's walk is the last walk")
     }
 
+    /// A dry run of an edit or a creation is answered while the library is held, as a walk holds it: the
+    /// library is let go only once both have answered.
+    @Test(.timeLimit(.minutes(1))) func aDryRunDoesNotWaitForTheLibrary() async throws {
+        let bench = try Bench()
+        defer { bench.remove() }
+        try bench.libraries.walkAtBoot()
+        let library = bench.present
+        let row = try #require(try bench.index.container(Fixture.thirdMan.id, in: library.id))
+        var film = try #require(try bench.index.sidecar(Fixture.thirdMan.id, in: library.id)).container
+        film.year = 1950
+
+        let held = DispatchSemaphore(value: 0)
+        let go = DispatchSemaphore(value: 0)
+        let done = Mutex(false)
+        async let holding: Void = bench.libraries.exclusively(library) {
+            held.signal()
+            _ = go.wait(timeout: .now() + 10)
+            done.withLock { $0 = true }
+        }
+        await Task.detached { Self.wait(for: held) }.value
+        let edit = try await ContainerEditor.edit(
+            film.id,
+            in: library,
+            document: String(decoding: ContainerFile.data(for: film), as: UTF8.self),
+            basedOn: row.digest,
+            dryRun: true,
+            libraries: bench.libraries,
+            index: bench.index
+        )
+        let create = try await ContainerMaker.create(
+            [String(decoding: ContainerFile.data(for: Fixture.brief), as: UTF8.self)],
+            parent: nil,
+            in: library,
+            dryRun: true,
+            libraries: bench.libraries,
+            index: bench.index
+        )
+        #expect(!done.withLock { $0 }, "both answered while the library was held")
+        go.signal()
+        try await holding
+        #expect(!edit.applied && edit.moves.map(\.to) == ["The Third Man (1950)"])
+        #expect(!create.applied && !create.writes.isEmpty)
+        #expect(try bench.index.container(film.id, in: library.id)?.digest == row.digest)
+    }
+
     @Test func aFirstPlacementIndexesEveryContainerItMadeUnderItsParent() async throws {
         let bench = try Bench()
         defer { bench.remove() }

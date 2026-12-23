@@ -615,6 +615,7 @@ struct ConsoleModelTests {
         let held = Mutex([season: "Season 1", episode: "Part 1"])
         let lists = Mutex(0)
         let landed = Mutex(false)
+        let stores = Mutex(0)
         let others = Self.changingSilo(SiloState(head: 3))
         Stub.handler.withLock {
             $0 = { request in
@@ -641,6 +642,7 @@ struct ConsoleModelTests {
                     )
                 case ("PUT", "\(base)/\(episode)"):
                     let stored = !Self.body(of: request).contains("dryRun")
+                    if stored { stores.withLock { $0 += 1 } }
                     if stored, landed.withLock({ $0 }) { return (409, Data(#"{"detail":"it has moved on"}"#.utf8)) }
                     if stored { held.withLock { $0[episode] = "The Pilot" } }
                     return (200, Data(#"{"applied":\#(stored),"sidecar":"","digest":"","findings":[]}"#.utf8))
@@ -661,7 +663,11 @@ struct ConsoleModelTests {
         let text = try #require(model.containerDraft(of: silo)).text
         model.editContainerDraft(text.replacingOccurrences(of: "Part 1", with: "The Pilot"), for: silo)
         await model.beginContainerReview(for: silo)
-        await model.storeContainer()
+        #expect(model.containerReview?.isStoring == false)
+        async let first: Void = model.storeContainer()
+        async let second: Void = model.storeContainer()
+        _ = await (first, second)
+        #expect(stores.withLock { $0 } == 1, "Store pressed again while it is storing stores once")
         #expect(model.containerReview == nil && model.containerDraft(of: silo) == nil, "stored, the draft ends")
         #expect(shown() == ["The Pilot"])
         #expect(model.containers[key(season)]?.container.container.children.first?.hasChildren == false)
@@ -680,6 +686,7 @@ struct ConsoleModelTests {
         landed.withLock { $0 = true }
         await model.beginContainerReview(for: silo)
         await model.storeContainer()
+        #expect(model.containerReview?.isStoring == false, "refused, it can be stored again")
         #expect(model.containerReview?.landed != nil && shown() == ["Landed"], "an edit that landed first")
         held.withLock { $0[episode] = "Latest" }
         await model.rebaseContainerDraftOnLatest(for: silo)

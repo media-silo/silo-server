@@ -56,25 +56,27 @@ enum ContainerEditor {
         let container = try reading(document, as: id, attributions: attributions)
         guard try index.container(id, in: library.id) != nil else { throw NoSuchContainer() }
 
+        let request = Request(
+            id: id,
+            container: container,
+            basedOn: basedOn,
+            attributions: attributions,
+            declined: declined
+        )
+        if dryRun {
+            return try await libraries.dryRun(
+                library,
+                ahead: { try edit(request, in: library, dryRun: true, index: index, rereading: false) },
+                inTurn: { try edit(request, in: library, dryRun: true, index: index) }
+            )
+        }
+
         // What moved is walked in the same turn, so it is read back with everything beneath it before
         // any request can look for it where it was.
         let outcome = try await libraries.exclusively(
             library,
             walkingAfter: { $0.applied && !$0.moves.isEmpty },
-            doing: {
-                try edit(
-                    Request(
-                        id: id,
-                        container: container,
-                        basedOn: basedOn,
-                        attributions: attributions,
-                        declined: declined
-                    ),
-                    in: library,
-                    dryRun: dryRun,
-                    index: index
-                )
-            }
+            doing: { try edit(request, in: library, dryRun: false, index: index) }
         )
         if outcome.applied { libraries.containerEdited() }
         return outcome
@@ -90,12 +92,14 @@ enum ContainerEditor {
     }
 
     /// Edits the container within a turn of the library the caller holds, which walks the library
-    /// after an edit applied with moves.
+    /// after an edit applied with moves. A dry run may be asked outside a turn when it is not
+    /// `rereading`: a conflict then leaves the index as it is, which only a turn may write.
     static func edit(
         _ request: Request,
         in library: LibraryConfig,
         dryRun: Bool,
-        index: Index
+        index: Index,
+        rereading: Bool = true
     ) throws -> ContainerEditOutcome {
         let (id, container, basedOn) = (request.id, request.container, request.basedOn)
         let (attributions, declined) = (request.attributions, request.declined)
@@ -115,7 +119,7 @@ enum ContainerEditor {
             return ContainerEditOutcome(applied: !dryRun, sidecar: held, digest: digest, findings: [])
         }
         guard basedOn == digest else {
-            throw try conflict(row, held: held, basedOn: basedOn, in: library, index: index)
+            throw try conflict(row, held: held, basedOn: basedOn, in: library, index: index, rereading: rereading)
         }
 
         let written: Data
@@ -208,9 +212,10 @@ enum ContainerEditor {
         held: Data,
         basedOn: String,
         in library: LibraryConfig,
-        index: Index
+        index: Index,
+        rereading: Bool
     ) throws -> EditConflict {
-        if held != row.document {
+        if rereading, held != row.document {
             _ = try Indexer.refresh(
                 folder: row.folder,
                 parent: row.parent.flatMap(ContainerID.init),

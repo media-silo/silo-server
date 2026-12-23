@@ -220,4 +220,60 @@ public enum LineDifference {
     public static func changes(from old: String, to new: String) -> [Line] {
         lines(from: old, to: new).filter { $0.kind != .same }
     }
+
+    /// Changed lines near one another, with the unchanged lines around them, as a unified diff
+    /// groups them.
+    public struct Hunk: Hashable, Sendable {
+        /// Where the hunk is in one of the texts: its first line there, counted from 1, and how many
+        /// of the text's lines it holds. With none, the line it comes after, 0 at the text's start.
+        public struct Span: Hashable, Sendable {
+            public var start: Int
+            public var count: Int
+        }
+
+        public var old: Span
+        public var new: Span
+        public var lines: [Line]
+
+        /// The hunk's place in both texts, as a unified diff heads it.
+        public var header: String { "@@ -\(old.start),\(old.count) +\(new.start),\(new.count) @@" }
+    }
+
+    /// A difference's changed lines, each with up to `context` unchanged lines either side; changes
+    /// whose context meets or overlaps share a hunk. None when nothing changed.
+    public static func hunks(of lines: [Line], context: Int = 3) -> [Hunk] {
+        var ranges: [Range<Int>] = []
+        for index in lines.indices where lines[index].kind != .same {
+            let start = max(index - context, 0)
+            let end = min(index + context + 1, lines.count)
+            if let last = ranges.last, start <= last.upperBound {
+                ranges[ranges.count - 1] = last.lowerBound..<end
+            } else {
+                ranges.append(start..<end)
+            }
+        }
+        var hunks: [Hunk] = []
+        var position = 0
+        var oldBefore = 0
+        var newBefore = 0
+        for range in ranges {
+            // The lines between two hunks are the same in both texts.
+            oldBefore += range.lowerBound - position
+            newBefore += range.lowerBound - position
+            let held = Array(lines[range])
+            let oldCount = held.count { $0.kind != .added }
+            let newCount = held.count { $0.kind != .removed }
+            hunks.append(
+                Hunk(
+                    old: .init(start: oldCount == 0 ? oldBefore : oldBefore + 1, count: oldCount),
+                    new: .init(start: newCount == 0 ? newBefore : newBefore + 1, count: newCount),
+                    lines: held
+                )
+            )
+            oldBefore += oldCount
+            newBefore += newCount
+            position = range.upperBound
+        }
+        return hunks
+    }
 }

@@ -895,21 +895,28 @@ extension ConsoleModel {
         }
     }
 
-    /// Opens the review of the open container draft: its difference from its base, and the silo's
-    /// dry run as it stands. Nothing is stored.
+    /// Opens the review of the open container draft at once, with its difference from its base, and
+    /// then the silo's dry run of it, until which it cannot be stored. Nothing is stored.
     func beginContainerReview(for silo: AdminConsole.Silo) async {
         guard let draft = containerDraft(of: silo) else { return }
-        let check = try? await self.check(draft, of: silo)
-        if let check { containerChecks[draft.id] = check }
-        containerReview = ContainerReview(silo: silo, draft: draft, check: check)
+        let review = ContainerReview(silo: silo, draft: draft)
+        containerReview = review
+        do {
+            settle(try await check(draft, of: silo), of: draft.id)
+        } catch {
+            if containerReview?.id == review.id { containerReview?.failure = describe(error) }
+        }
     }
 
     /// Stores the reviewed container draft. A written sidecar ends the draft and shows the container
     /// as the silo now reads it; findings that refuse it, or a sidecar that landed first, keep it.
     func storeContainer() async {
-        guard let review = containerReview, let draft = containerDraft(of: review.silo) else { return }
+        guard let review = containerReview, !review.isStoring, let draft = containerDraft(of: review.silo)
+        else { return }
         let key = ContainerKey(silo: review.silo.id, library: draft.library, container: draft.container)
         containerReview?.failure = nil
+        containerReview?.isStoring = true
+        defer { if containerReview?.id == review.id { containerReview?.isStoring = false } }
         if draft.isNew {
             await make(draft, on: review.silo)
             return
@@ -985,11 +992,6 @@ extension ConsoleModel {
     func settle(_ check: AdminConsole.ContainerCheck, of draft: ContainerDraft.ID) {
         containerChecks[draft] = check
         if containerReview?.draft.id == draft { containerReview?.check = check }
-    }
-
-    /// A draft's check: the dry run of making it, for a new container, or of the edit, for a held one.
-    func check(_ draft: ContainerDraft, of silo: AdminConsole.Silo) async throws -> AdminConsole.ContainerCheck {
-        draft.isNew ? try await console.check(new: draft, of: silo) : try await console.check(draft, of: silo)
     }
 }
 #endif

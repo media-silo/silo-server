@@ -587,7 +587,8 @@ stops editing so that it outlives the section, its refresh and the app. A draft 
 sidecar has changed since SHALL be marked behind. As the operator types, and a moment after they
 stop, the console SHALL ask the silo for a dry run of the draft and show its findings. Before a
 draft is stored, the console SHALL show its document's difference from the sidecar it was based on,
-and the findings. A store SHALL name its base; a 409 SHALL keep the draft, show the sidecar that
+and the findings. While a store is under way the console SHALL say so, and SHALL NOT send another.
+A store SHALL name its base; a 409 SHALL keep the draft, show the sidecar that
 landed and how it differs from the base, and offer to re-base the draft on it or discard it, and the
 console SHALL NOT merge; a 422 SHALL keep the draft and show the findings that refused it. A draft
 SHALL end only when it is stored or discarded, or its silo forgotten.
@@ -618,7 +619,8 @@ SHALL end only when it is stored or discarded, or its silo forgotten.
 
 Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 (`aLibrarysContainersAreBrowsedAndEditedFromTheConsole`,
-`anAttributedOutlineIsKeptThroughAnEdit`). The form, the saving a moment after the
+`anAttributedOutlineIsKeptThroughAnEdit`), `Tests/SiloAdminTests/ConsoleModelTests.swift`
+(`aStoredNameIsShownInTheTreeAtOnce`). The form, the saving a moment after the
 operator stops, the dry run as they type and the review are pinned by nothing yet, as the rest of
 the shell is.
 

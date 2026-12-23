@@ -833,8 +833,8 @@ struct ContainerReviewSheet: View {
                         : "The difference from the sidecar it was based on, in \(review.draft.library). Only the container's own fields change, and its presentations and rules stay as they are; a folder whose name changes with them is moved, as listed below."
                 )
                 .foregroundStyle(.secondary)
-                DifferenceView(lines: LineDifference.changes(from: review.draft.baseText, to: review.draft.text))
-                ContainerVerdict(check: review.check)
+                DifferenceView(lines: review.draft.difference)
+                if review.check != nil || review.failure == nil { ContainerVerdict(check: review.check) }
                 if let failure = review.failure {
                     Label(failure, systemImage: "exclamationmark.octagon")
                         .foregroundStyle(.red)
@@ -842,15 +842,21 @@ struct ContainerReviewSheet: View {
                 }
                 HStack {
                     Spacer()
+                    if review.isStoring {
+                        ProgressView().controlSize(.small)
+                        Text("Storing…").foregroundStyle(.secondary)
+                    }
                     Button("Cancel", role: .cancel) { dismiss() }
+                        .disabled(review.isStoring)
                     Button("Store") { Task { await model.storeContainer() } }
                         .buttonStyle(.borderedProminent)
-                        .disabled(!storable)
+                        .disabled(!storable || review.isStoring)
                 }
             }
         }
         .padding()
         .frame(minWidth: 560, minHeight: 360)
+        .interactiveDismissDisabled(review.isStoring)
     }
 
     private var storable: Bool {
