@@ -16,7 +16,7 @@ import SmdSidecar
 extension AdminConsole {
     /// How a library's container stands against smddb's record of the same id.
     public enum Standing: Hashable, Sendable {
-        /// The library's own fields are smddb's.
+        /// The library's own fields are smddb's, but for any smddb never takes.
         case matches
         /// They differ; smddb's record is carried.
         case differs(Container)
@@ -24,14 +24,18 @@ extension AdminConsole {
         case absent
     }
 
-    /// How a library's sidecar stands against smddb: the two documents compared, the silo not asked.
+    /// How a library's sidecar stands against smddb: the two documents compared, the silo not asked, by
+    /// the digests Pending Actions compares, so that the two agree. A field smddb never takes is no
+    /// difference.
     public nonisolated static func standing(
         of sidecar: Data,
         in database: any ContainerDatabase
     ) async throws -> Standing {
-        let held = try SidecarFile.sidecar(from: sidecar).container
-        guard let record = try await database.container(held.id) else { return .absent }
-        return record == held ? .matches : .differs(record)
+        let sidecar = try SidecarFile.sidecar(from: sidecar)
+        guard let record = try await database.container(sidecar.container.id) else { return .absent }
+        let held = SiloKit.ContainerDigest.digest(of: sidecar)
+        let smddbs = SiloKit.ContainerDigest.digest(of: record, omitting: held.omitted)
+        return smddbs == held.digest ? .matches : .differs(record)
     }
 
     /// smddb's containers whose title holds the text, ignoring case and diacritics, or that carry it as
@@ -216,8 +220,9 @@ extension AdminConsole {
         return dryRun ? .wouldMake(result) : .made(result)
     }
 
-    /// An edit draft of a container the library holds, whose document is smddb's record and whose base
-    /// is the library's sidecar as the silo has it now.
+    /// An edit draft of a container the library holds, whose document is smddb's record, with the
+    /// library's own of each field smddb never takes, and whose base is the library's sidecar as the silo
+    /// has it now.
     public func draft(fromSmddb record: Container, in library: String, of silo: Silo) async throws -> ContainerDraft {
         let opened = try await open(container: record.id.value, in: library, of: silo)
         var draft = try ContainerDraft.change(opened.container, sidecar: opened.sidecar)
@@ -251,10 +256,7 @@ extension AdminConsole {
             return .kept("the library no longer holds it")
         }
         guard opened.container.missing == nil else { return .kept("the library's walk no longer reaches it") }
-        let sidecar = try SidecarFile.sidecar(from: opened.sidecar)
-        guard let record = try await database.container(sidecar.container.id) else { return .nothingToTake }
-        let held = SiloKit.ContainerDigest.digest(of: sidecar)
-        guard SiloKit.ContainerDigest.digest(of: record, omitting: held.omitted) != held.digest else {
+        guard case .differs(let record) = try await Self.standing(of: opened.sidecar, in: database) else {
             return .nothingToTake
         }
         var draft = try ContainerDraft.change(opened.container, sidecar: opened.sidecar)
