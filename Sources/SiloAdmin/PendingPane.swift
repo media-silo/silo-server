@@ -263,7 +263,7 @@ private struct TakeAllSheet: View {
     private var summary: String {
         guard work != nil else {
             return "Each container's own fields become smddb's. Changes made in the library and not yet proposed "
-                + "to smddb are lost. An outline smddb cannot hold, as one read from TMDb, stays, and so do "
+                + "to smddb are lost. An outline in your own words, or one read from TMDb, stays, and so do "
                 + "presentations; a folder is renamed where its container's name changes."
         }
         let taken = "\(taking?.taken ?? 0) of \(containers.count) taken"

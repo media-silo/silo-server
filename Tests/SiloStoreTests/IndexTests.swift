@@ -549,6 +549,7 @@ struct IndexTests {
         let read = CalendarDate(year: 2026, month: 1, day: 5)!
         let outline = Attribution(subject: .outline, provider: .tmdb, value: "348", read: read)
         let free = Attribution(subject: .artwork("logo"), provider: .wikidata, value: "Q1", read: read)
+        #expect(Provider.operator.keepsContentForMonths == nil, "nor do the operator's own words expire")
         try SidecarFile.data(
             settingAttributions: [outline, free],
             in: SidecarFile.data(settingContainer: held.container, in: Data(contentsOf: url))

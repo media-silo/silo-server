@@ -2666,6 +2666,32 @@ extension AdminConsoleTests {
         #expect(held.container(aliens.id)?.year == 1986, "the year is smddb's")
         #expect(held.container(aliens.id)?.outline == outlined.outline, "and the TMDb outline still kept")
         #expect(held.sidecar(aliens.id)?.attributions == tmdb, "with its attribution")
+
+        // The operator's own words stay, and are what is left to settle once the rest is taken.
+        outlined.year = 1985
+        let own = [Attribution.ownWords(.outline)]
+        held.file(Sidecar(container: outlined, attributions: own), in: "tv")
+        #expect(try await take(aliens.id) == .taken)
+        #expect(held.container(aliens.id)?.year == 1986)
+        #expect(held.container(aliens.id)?.outline == outlined.outline)
+        #expect(held.sidecar(aliens.id)?.attributions == own)
+        guard case .kept(let differing) = try await take(aliens.id) else {
+            Issue.record("the outline still differs, and there is nothing to take")
+            return
+        }
+        #expect(differing.contains("propose it"))
+        outlined.alternatives = [Alternative(id: "uk", sequence: "main", outline: "My words")]
+        held.file(
+            Sidecar(container: outlined, attributions: [.ownWords(.outline(ofAlternative: "uk"))]),
+            in: "tv"
+        )
+        guard case .kept(let dropped) = try await take(aliens.id) else {
+            Issue.record("an alternative with the operator's words is not dropped unseen")
+            return
+        }
+        #expect(dropped.contains("alternative"))
+        #expect(held.container(aliens.id) == outlined)
+
         #expect(try await take(refused.id) == .kept("the validator refuses it"))
         #expect(held.container(refused.id) == older, "a refusal leaves the library's")
         #expect(try await take(Self.ark.id) == .nothingToTake, "smddb has no record of it")
@@ -5313,6 +5339,12 @@ extension AdminConsoleTests {
         #expect(contributed.outline == "Wikidata's words")
         #expect(contributed.alternatives[0].outline == nil)
         #expect(leftOut == [tmdb])
+
+        let (words, none) = AdminConsole.contributable(
+            Sidecar(container: alien, attributions: [.ownWords(.outline)]),
+            record: nil
+        )
+        #expect(words.outline == alien.outline && none.isEmpty, "the operator's words are theirs to give")
     }
 
     /// An alternative's outline is attributed as the container's is: pruned with it, kept when smddb's

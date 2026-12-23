@@ -729,8 +729,8 @@ struct ContainerEditor: View {
                 .font(.system(.callout, design: .monospaced))
                 .autocorrectionDisabled()
             } else if let value = draft.value {
-                AttributionsLine(attributions: draft.attributions) { subject in
-                    model.removeAttribution(of: subject, for: silo)
+                OutlineAuthors(outlines: draft.outlines) { own, subject in
+                    model.setOwnWords(own, of: subject, for: silo)
                 }
                 ContainerForm(container: value, base: draft.baseValue) { changed in
                     var edited = draft

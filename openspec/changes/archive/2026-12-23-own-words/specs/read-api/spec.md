@@ -34,5 +34,5 @@ This is a read route, and SHALL answer without a token.
   change it
 
 Pinned by: `Tests/SiloTests/AttentionTests.swift` (`aContainerAsSmddbHoldsItDigestsAsTheRecord`,
-`anOutlineReadFromTMDbIsOmitted`, `aCorrectionChangesTheDigestAndAPlacementDoesNot`),
-`Tests/SiloTests/ServerTests+Attention.swift` (`aLibrarysAttentionIsCountedAndItsContainersAreDigested`). What it says of `operator` is pinned by nothing yet.
+`anOutlineReadFromTMDbIsOmitted`, `anOutlineOfTheOperatorsOwnIsNotOmitted`, `aCorrectionChangesTheDigestAndAPlacementDoesNot`),
+`Tests/SiloTests/ServerTests+Attention.swift` (`aLibrarysAttentionIsCountedAndItsContainersAreDigested`).

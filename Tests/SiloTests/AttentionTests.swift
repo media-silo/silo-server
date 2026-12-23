@@ -160,6 +160,16 @@ import Testing
         #expect(digest.digest == Self.digest(of: record))
     }
 
+    /// An outline in the operator's own words may go to smddb, so it is digested as one of nobody's is.
+    @Test func anOutlineOfTheOperatorsOwnIsNotOmitted() {
+        let own = Attribution(subject: .outline, provider: .operator, value: "operator", read: .today)
+        var film = Self.film
+        film.outline = "The operator's words."
+        let digest = ContainerDigest.digest(of: Sidecar(container: film, attributions: [own]))
+        #expect(digest.omitted.isEmpty)
+        #expect(digest.digest == Self.digest(of: film))
+    }
+
     /// A container's year corrected changes its digest; a presentation placed does not.
     @Test func aCorrectionChangesTheDigestAndAPlacementDoesNot() throws {
         let before = ContainerDigest.digest(of: Sidecar(container: Self.film)).digest

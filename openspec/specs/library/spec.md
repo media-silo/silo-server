@@ -306,7 +306,8 @@ error-severity findings, and so SHALL an attribution of a field the container do
 kind the container's folder holds no file for SHALL be a warning the walk reports on the sidecar
 (`artwork <kind> is attributed to <provider> but the folder has none`). A provider's terms MAY limit how
 long content read from it is kept: TMDb's limit it to six months, and the terms of a provider whose
-content is CC0, as Wikidata's is, set no limit. An attribution read longer ago than its provider's
+content is CC0, as Wikidata's is, set no limit. The provider `operator` says that the field is the
+operator's own words, with the value `operator` and the day they were written, and sets no limit. An attribution read longer ago than its provider's
 limit, reckoned as the same day that many months later or that month's last day when it is shorter,
 SHALL be a warning the walk reports on the sidecar each time it walks the library, whether or not
 the sidecar has changed (`<subject> was read from <provider> on <read>, more than <n> months ago,

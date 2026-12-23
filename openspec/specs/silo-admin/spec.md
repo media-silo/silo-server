@@ -291,7 +291,10 @@ entry, disabled while the library is unavailable:
   container the silo refuses, one missing, one whose sidecar changed meanwhile and one with a draft
   kept on this Mac SHALL stay the library's, with the reason said beside it, and the rest SHALL go on. A
   failure to reach the silo SHALL stop it, and the operator MAY stop it, the container under way
-  finished and no other begun. The containers smddb lacks SHALL NOT be proposed by it.
+  finished and no other begun. A container whose outline attributed to
+  `operator`, or an alternative's, is all that differs, and one with such an outline of an alternative
+  that smddb's record does not have, SHALL likewise stay the library's, with the reason said. The
+  containers smddb lacks SHALL NOT be proposed by it.
 - **Disk**, while the last walk's findings hold a `layoutName`, SHALL open laying the library out again,
   as that entry's own action does. It SHALL forget nothing.
 - **Rules** SHALL offer none, since the section makes nothing again.
@@ -601,8 +604,15 @@ SiloAdmin SHALL edit a container's own fields in a form: its title, year, type, 
 whether it is listed, and its external references; and its alternatives, features, sequences, items
 and extras, each added, edited, removed and reordered. An outline attributed to a provider SHALL be
 shown with its attribution: editing the text SHALL keep the attribution, removing the outline SHALL
-remove it, and the operator MAY remove the attribution alone, which the console SHALL confirm with
-them first. A draft SHALL keep its attributions of the container's own fields, and its store SHALL
+remove it. An outline written or changed in a draft while it is attributed to no provider SHALL be
+attributed to the provider `operator`, with the value `operator` and the day it was written as its
+`read`. The operator MAY say that an outline attributed to another provider, or to none, is their own
+words, which SHALL attribute it to `operator`, and MAY say that one attributed to `operator` is not,
+which SHALL remove its attribution alone; the console SHALL confirm either with them first. An outline
+with no attribution that the operator has neither changed nor claimed, or has put back as it was, SHALL
+be given none. Text that does not read as a container SHALL change no attribution until it reads again. An
+alternative's outline SHALL be treated as the container's is, and SHALL keep its attribution when the
+alternative is given another id. A new container's form in a walk SHALL do the same. A draft SHALL keep its attributions of the container's own fields, and its store SHALL
 carry them. An edit SHALL be a draft, kept on this Mac for the silo by its `ServerID`, the library
 and the container, with the digest of the sidecar it was based on, saved a moment after the operator
 stops editing so that it outlives the section, its refresh and the app. A draft whose library's
@@ -636,10 +646,23 @@ SHALL end only when it is stored or discarded, or its silo forgotten.
 - **THEN** the sidecar holds the reworded outline, still attributed to TMDb
 
 #### Scenario: an attribution removed alone
-- **WHEN** the operator removes an outline's attribution, confirms it, and stores the draft
+- **WHEN** the operator says that an outline attributed to `operator` is not their own words, confirms
+  it, and stores the draft
 - **THEN** the sidecar holds the outline as it was, with no attribution
 
-Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
+#### Scenario: an outline written by the operator
+- **WHEN** the operator writes an outline for a film that has none, and stores the draft
+- **THEN** the sidecar holds the outline, attributed to `operator` and read today
+
+#### Scenario: an outline claimed by the operator
+- **WHEN** the operator says that an outline attributed to TMDb is their own words, confirms it, and
+  stores the draft
+- **THEN** the sidecar holds the outline as it was, attributed to `operator`
+
+Pinned by: `Tests/SiloAdminKitTests/OutlineAuthorshipTests.swift` (`anOutlineTheOperatorWritesIsTheirs`,
+`anEditIsReadOnceItsTextReadsAgainstWhatLastDid`, `anOutlineIsClaimedAndGivenUp`,
+`anAlternativeGivenAnotherIdKeepsItsOutlinesAttribution`, `anOutlineWrittenInAWalksNewContainerIsTheirs`),
+`Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 (`aLibrarysContainersAreBrowsedAndEditedFromTheConsole`,
 `anAttributedOutlineIsKeptThroughAnEdit`), `Tests/SiloAdminTests/ConsoleModelTests.swift`
 (`aStoredNameIsShownInTheTreeAtOnce`). The form, the saving a moment after the
@@ -708,14 +731,14 @@ folder named, or one whose containers cannot be read, the console's smddb action
 unavailable and SHALL say why. For each container a library holds, the browser SHALL say whether
 the clone holds the same id and, when it does, whether the library's own fields match smddb's
 record or differ from it, comparing the two documents without asking the silo. A field the
-library's sidecar attributes to a provider whose content is not CC0, which smddb never takes, SHALL
-be no difference: the library's container is compared as smddb may take it, with each such field as
+library's sidecar attributes to a provider whose content is not CC0, other than `operator`, which smddb
+never takes, SHALL be no difference: the library's container is compared as smddb may take it, with each such field as
 smddb's record holds it. To learn which of a library's containers differ, the console SHALL compare
 the library's digests, as the silo answers them, with the digest of each of the clone's containers as
 SmdKit's `ContainerFile` writes it, less the fields the library's digest names as omitted, and SHALL
 read in full only the containers whose digests differ, to say how they differ. Wherever the console
 takes smddb's record of a container the library holds, as an edit draft or in *Update All…*, each such
-field SHALL keep the library's value and its attribution, and every other of the container's own fields
+field, and each attributed to `operator`, SHALL keep the library's value and its attribution, and every other of the container's own fields
 SHALL be smddb's; an alternative the record does not have SHALL go, its outline with it.
 
 #### Scenario: a container corrected in the library
@@ -737,11 +760,18 @@ SHALL be smddb's; an alternative the record does not have SHALL go, its outline 
   to TMDb, and the operator takes smddb's record
 - **THEN** the film has smddb's year, and its outline and that outline's attribution are as they were
 
+#### Scenario: a record taken over the operator's own words
+- **WHEN** a library's film has another year than smddb's record and an outline its sidecar attributes
+  to `operator`, and the operator takes smddb's record, which has an outline of its own
+- **THEN** the film has smddb's year, keeps its outline and the attribution, and still differs from
+  smddb's record by the outline
+
 #### Scenario: a large library compared
 - **WHEN** a library holds two thousand containers, of which three differ from the clone
 - **THEN** the console reads the library's digests and those three containers, and no other
 
-Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
+Pinned by: `Tests/SiloAdminKitTests/OutlineAuthorshipTests.swift` (`takingARecordKeepsTheOperatorsWords`),
+`Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 (`aLibrarysContainersStandAgainstSmddb`, `eachLibrarysPendingActionsAreReadAndComparedWithSmddbByDigest`,
 `smddbsRecordIsTakenForEachContainerThatDiffersAndARefusalIsAnOutcome`,
 `anAlternativesOutlineIsAttributedAsTheContainersIs`).
@@ -803,10 +833,10 @@ The form and its drafts are pinned by nothing yet, as the rest of the shell is.
 ### Requirement: A library's container is proposed to smddb from its sidecar
 SiloAdmin SHALL propose a library's container to smddb by contributing, through the clone, the
 container's own fields as that library's sidecar says them, as a repository document. In each
-container it contributes, a field the library's sidecar attributes to a provider whose content is not CC0 SHALL take
+container it contributes, a field the library's sidecar attributes to a provider whose content is not CC0, other than `operator`, SHALL take
 instead the value the clone's record of the same id holds, or none when the clone has no record, and
 the console SHALL list each field it left out with its provider. A field attributed to a provider whose
-content is CC0, as Wikidata's is, SHALL be contributed as it stands, and is not left out. Before it contributes, the console
+content is CC0, as Wikidata's is, or to `operator`, whose words are theirs to give, SHALL be contributed as it stands, and is not left out. Before it contributes, the console
 SHALL show the document's difference, as it will be contributed, from the clone's record of the same
 id, or say the clone has none, and SHALL offer with it, chosen, the containers it names that the
 clone does not hold, as children beneath it or through a ref, from the library's sidecars; one the
@@ -843,6 +873,10 @@ rules.
   one of whose alternatives' outlines it attributes to TMDb
 - **THEN** the contribution carries the container's outline as it stands and no outline for the
   alternative, and lists only the alternative's outline as left out
+
+#### Scenario: the operator's own words proposed
+- **WHEN** the operator proposes a container whose outline the library attributes to `operator`
+- **THEN** the contribution carries the outline as it stands, and does not list it as left out
 
 Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 (`aLibrarysContainerIsProposedToSmddb`,

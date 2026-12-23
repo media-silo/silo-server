@@ -829,19 +829,18 @@ extension ConsoleModel {
         guard var draft = containerDraft(of: silo), draft.text != text,
             let index = containerDrafts[silo.id]?.firstIndex(where: { $0.id == draft.id })
         else { return }
-        draft.text = text
-        if let value = draft.value { draft.attributions = ContainerDraft.pruned(draft.attributions, for: value) }
-        draft.edited = .now
+        draft.edit(text)
         containerDrafts[silo.id]?[index] = draft
         scheduleContainerCheck(of: draft.id, for: silo, after: checkDelay)
     }
 
-    /// Removes an attribution alone from the open draft, saved and checked as a keystroke is.
-    func removeAttribution(of subject: Attribution.Subject, for silo: AdminConsole.Silo) {
+    /// Makes an outline of the open draft the operator's own words, or nobody's, saved and checked as a
+    /// keystroke is.
+    func setOwnWords(_ own: Bool, of subject: Attribution.Subject, for silo: AdminConsole.Silo) {
         guard var draft = containerDraft(of: silo),
             let index = containerDrafts[silo.id]?.firstIndex(where: { $0.id == draft.id })
         else { return }
-        draft.removeAttribution(of: subject)
+        if own { draft.claim(subject) } else { draft.removeAttribution(of: subject) }
         containerDrafts[silo.id]?[index] = draft
         scheduleContainerCheck(of: draft.id, for: silo, after: checkDelay)
     }
