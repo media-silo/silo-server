@@ -10,12 +10,12 @@ import SmdSidecar
 /// route answers, and what the console digests smddb's record with to compare the two without
 /// reading either whole. One formula, here, so the two sides cannot drift. `Attention.md`.
 public enum ContainerDigest {
-    /// The subjects of the fields a sidecar attributes to a provider whose content is not CC0, which
-    /// smddb never takes: the container's outline and its alternatives' outlines, as the attributions
+    /// The subjects of the fields a sidecar attributes to a provider whose content may not go to smddb,
+    /// which smddb never takes: the container's outline and its alternatives' outlines, as the attributions
     /// name them, in order. An artwork kind's attribution names no field of the document.
     public static func omitted(by sidecar: Sidecar) -> [String] {
         let fields = sidecar.attributions.filter { attribution in
-            guard !attribution.provider.releasesContentAsCC0 else { return false }
+            guard !attribution.provider.mayGoToSmddb else { return false }
             if attribution.subject == .outline { return true }
             return attribution.subject.alternative.map { id in
                 sidecar.container.alternatives.contains { $0.id == id }

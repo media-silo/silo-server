@@ -4,6 +4,7 @@
 #if canImport(SwiftUI)
 import SiloAdminKit
 import SiloClient
+import SiloKit
 import SmdKit
 import SmdSidecar
 import SwiftUI
@@ -21,37 +22,54 @@ struct TMDbMark: View {
     }
 }
 
-/// The attributions of a container's own fields, each with the way to say the text is the operator's
-/// own, which removes the attribution and leaves the text.
-struct AttributionsLine: View {
-    let attributions: [Attribution]
-    let onRemove: (Attribution.Subject) -> Void
-    @State private var confirming: Attribution.Subject?
+/// Whose each of a container's outlines is, with the way to say that it is the operator's own words, or
+/// that it is not, which leaves it nobody's. `Authorship.md`.
+struct OutlineAuthors: View {
+    let outlines: [(subject: Attribution.Subject, attribution: Attribution?)]
+    let onSet: (_ own: Bool, Attribution.Subject) -> Void
+    @State private var confirming: Asked?
+
+    private struct Asked {
+        var own: Bool
+        var subject: Attribution.Subject
+    }
 
     var body: some View {
-        if !attributions.isEmpty {
-            HStack {
-                ForEach(attributions, id: \.self) { attribution in
+        if !outlines.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(outlines, id: \.subject) { subject, attribution in
                     HStack(spacing: 4) {
-                        if attribution.provider == .tmdb { TMDbMark() }
-                        Text("\(attribution.subject.rawValue) from \(attribution.provider.title) \(attribution.value)")
-                            .font(.caption)
-                        Button("My Own Words…") { confirming = attribution.subject }
-                            .buttonStyle(.borderless).font(.caption)
+                        if attribution?.provider == .tmdb { TMDbMark() }
+                        Text(Self.describe(subject, attribution)).font(.caption)
+                        let own = attribution?.provider == .operator
+                        Button(own ? "Not My Own…" : "My Own Words…") {
+                            confirming = Asked(own: !own, subject: subject)
+                        }
+                        .buttonStyle(.borderless).font(.caption)
                     }
                 }
-                Spacer()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .confirmationDialog(
-                "Is this text your own?",
+                confirming?.own == false ? "Is this text not your own?" : "Is this text your own?",
                 isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
                 presenting: confirming
-            ) { subject in
-                Button("It Is My Own") { onRemove(subject) }
-            } message: { _ in
-                Text("Rewording a provider's text keeps it theirs. Remove the attribution only for text you wrote.")
+            ) { asked in
+                Button(asked.own ? "It Is My Own" : "It Is Not My Own") { onSet(asked.own, asked.subject) }
+            } message: { asked in
+                Text(
+                    asked.own
+                        ? "Rewording a provider's text keeps it theirs. Say so only for text you wrote: it stays when smddb's record is taken, and may be proposed to smddb."
+                        : "The text stays as it is, but smddb's replaces it when smddb's record is taken."
+                )
             }
         }
+    }
+
+    private static func describe(_ subject: Attribution.Subject, _ attribution: Attribution?) -> String {
+        guard let attribution else { return "\(subject.rawValue), attributed to nobody" }
+        if attribution.provider == .operator { return "\(subject.rawValue) in your own words" }
+        return "\(subject.rawValue) from \(attribution.provider.title) \(attribution.value)"
     }
 }
 

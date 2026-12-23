@@ -3,6 +3,7 @@
 
 #if canImport(SwiftUI)
 import SiloAdminKit
+import SiloKit
 import SmdKit
 import SmdSidecar
 import SwiftUI
@@ -22,9 +23,13 @@ struct DifferenceLabel: View {
         case .outline(let text, let record):
             VStack(alignment: .leading) {
                 Text(text).font(.callout)
-                HStack(spacing: 4) {
-                    TMDbMark()
-                    Text("taken with its attribution to TMDb \(record)").font(.caption).foregroundStyle(.secondary)
+                if record == Provider.operator.rawValue {
+                    Text("your own words").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 4) {
+                        TMDbMark()
+                        Text("taken with its attribution to TMDb \(record)").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
         case .premiered(let date): Text("First shown: \(date.description)")

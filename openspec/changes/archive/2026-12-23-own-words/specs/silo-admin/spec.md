@@ -13,8 +13,10 @@ attributed to the provider `operator`, with the value `operator` and the day it 
 `read`. The operator MAY say that an outline attributed to another provider, or to none, is their own
 words, which SHALL attribute it to `operator`, and MAY say that one attributed to `operator` is not,
 which SHALL remove its attribution alone; the console SHALL confirm either with them first. An outline
-with no attribution that the operator has neither changed nor claimed SHALL be given none. An
-alternative's outline SHALL be treated as the container's is. A draft SHALL keep its attributions of the container's own fields, and its store SHALL
+with no attribution that the operator has neither changed nor claimed, or has put back as it was, SHALL
+be given none. Text that does not read as a container SHALL change no attribution until it reads again. An
+alternative's outline SHALL be treated as the container's is, and SHALL keep its attribution when the
+alternative is given another id. A new container's form in a walk SHALL do the same. A draft SHALL keep its attributions of the container's own fields, and its store SHALL
 carry them. An edit SHALL be a draft, kept on this Mac for the silo by its `ServerID`, the library
 and the container, with the digest of the sidecar it was based on, saved a moment after the operator
 stops editing so that it outlives the section, its refresh and the app. A draft whose library's
@@ -61,12 +63,15 @@ SHALL end only when it is stored or discarded, or its silo forgotten.
   stores the draft
 - **THEN** the sidecar holds the outline as it was, attributed to `operator`
 
-Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
+Pinned by: `Tests/SiloAdminKitTests/OutlineAuthorshipTests.swift` (`anOutlineTheOperatorWritesIsTheirs`,
+`anEditIsReadOnceItsTextReadsAgainstWhatLastDid`, `anOutlineIsClaimedAndGivenUp`,
+`anAlternativeGivenAnotherIdKeepsItsOutlinesAttribution`, `anOutlineWrittenInAWalksNewContainerIsTheirs`),
+`Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 (`aLibrarysContainersAreBrowsedAndEditedFromTheConsole`,
 `anAttributedOutlineIsKeptThroughAnEdit`), `Tests/SiloAdminTests/ConsoleModelTests.swift`
 (`aStoredNameIsShownInTheTreeAtOnce`). The form, the saving a moment after the
 operator stops, the dry run as they type and the review are pinned by nothing yet, as the rest of
-the shell is. What it says of the operator's own words is pinned by nothing yet.
+the shell is.
 
 ### Requirement: The console's Pending Actions section lists what each library needs, with what settles it
 SiloAdmin's Pending Actions section, which takes the place of Out of Date, SHALL list, for each
@@ -147,7 +152,7 @@ Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 `smddbsRecordsAreTakenOneAfterAnotherPastARefusalAndAKeptDraft`),
 `Tests/SiloTests/CheckTests.swift` (`aDraftsImpactIsWhatTheCheckFindsOnceItIsInForce`). The pane
 itself, and the actions that hand over to the Libraries section, are pinned by nothing yet, as the
-rest of the shell is. What it says of the operator's own words is pinned by nothing yet.
+rest of the shell is.
 
 ### Requirement: The console reads smddb from a clone on this Mac, and never commits to it
 SiloAdmin's settings SHALL name a folder on this Mac as a clone of smddb's data repository, and
@@ -196,11 +201,12 @@ SHALL be smddb's; an alternative the record does not have SHALL go, its outline 
 - **WHEN** a library holds two thousand containers, of which three differ from the clone
 - **THEN** the console reads the library's digests and those three containers, and no other
 
-Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
+Pinned by: `Tests/SiloAdminKitTests/OutlineAuthorshipTests.swift` (`takingARecordKeepsTheOperatorsWords`),
+`Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 (`aLibrarysContainersStandAgainstSmddb`, `eachLibrarysPendingActionsAreReadAndComparedWithSmddbByDigest`,
 `smddbsRecordIsTakenForEachContainerThatDiffersAndARefusalIsAnOutcome`,
 `anAlternativesOutlineIsAttributedAsTheContainersIs`).
-The setting and the reading again are pinned by nothing yet, as the rest of the shell is. What it says of the operator's own words is pinned by nothing yet.
+The setting and the reading again are pinned by nothing yet, as the rest of the shell is.
 
 ### Requirement: A library's container is proposed to smddb from its sidecar
 SiloAdmin SHALL propose a library's container to smddb by contributing, through the clone, the
@@ -253,4 +259,4 @@ rules.
 Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 (`aLibrarysContainerIsProposedToSmddb`,
 `anAttributedFieldIsLeftOutOfAContribution`, `aFieldAttributedToACC0ProviderIsContributed`). The review before contributing is pinned by nothing yet,
-as the rest of the shell is. What it says of the operator's own words is pinned by nothing yet.
+as the rest of the shell is.

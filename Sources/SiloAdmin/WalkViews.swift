@@ -505,7 +505,7 @@ private struct NewStop: View {
             PlacedSpecials(walk: walk, model: model, stop: stop)
             if let container = walk.container(stop), walk.draft(holding: stop) != nil {
                 DisclosureGroup("Its form") {
-                    ContainerForm(container: container) { changed in model.shapeNewStop { $0.set(changed) } }
+                    ContainerForm(container: container) { changed in model.shapeNewStop { $0.edit(changed) } }
                 }
             }
         }

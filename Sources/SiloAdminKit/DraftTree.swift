@@ -117,6 +117,9 @@ public struct DraftTree: Hashable, Sendable, Codable, Identifiable {
     /// The images TMDb holds for each container whose item carries a TMDb id, by id: what a new stop's
     /// artwork is offered from.
     var images: [String: RecordImages]?
+    /// What each container's outlines said before the operator's own words took their place, by id and
+    /// then by subject; absent from a draft kept before outlines could be the operator's.
+    var replacedOutlines: [String: [String: String]]?
 
     public init(
         library: String,
@@ -177,7 +180,19 @@ public struct DraftTree: Hashable, Sendable, Codable, Identifiable {
         return ordered
     }
 
-    /// A container of the tree made the value the form hands back. Its outline's attribution goes when
+    /// A container of the tree as the operator edits it in its form: an outline attributed to nobody that
+    /// they write or change is theirs, as in a draft of one container.
+    public mutating func edit(_ container: Container) {
+        let id = container.id.value
+        guard let before = self.container(id) else { return }
+        var authorship = OutlineAuthorship(attributions: attributions[id] ?? [], replaced: replacedOutlines?[id])
+        authorship.edit(from: before, to: container)
+        set(container)
+        attributions[id] = authorship.attributions
+        replacedOutlines = (replacedOutlines ?? [:]).merging([id: authorship.replaced]) { $1 }
+    }
+
+    /// A container of the tree made another value. Its outline's attribution goes when
     /// the outline does, and stays through any rewording.
     public mutating func set(_ container: Container) {
         guard documents[container.id.value] != nil else {

@@ -52,4 +52,4 @@ longer than its terms let it be kept`).
 
 Pinned by: `Tests/SiloLibraryTests/PlacementTests.swift` (`attributionsAreLibraryFacts`),
 `Tests/SiloStoreTests/IndexTests.swift` (`anAttributedKindWithNoFileIsAWarning`,
-`anAttributionKeptLongerThanItsTermsIsAWarning`, `aDateMonthsLaterIsTheSameDayOrTheMonthsLast`). What it says of `operator` is pinned by nothing yet.
+`anAttributionKeptLongerThanItsTermsIsAWarning`, `aDateMonthsLaterIsTheSameDayOrTheMonthsLast`).

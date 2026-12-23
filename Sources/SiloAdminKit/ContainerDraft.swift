@@ -40,6 +40,11 @@ public struct ContainerDraft: Hashable, Sendable, Identifiable, Codable {
     /// The references the sidecar is to decline, when the draft changes them; nil leaves them as the
     /// sidecar has them.
     public var declined: [ExternalRef]?
+    /// What outlines said before the operator's own words took their place, by subject; absent from a draft
+    /// kept before outlines could be the operator's.
+    var replacedOutlines: [String: String]?
+    /// The text as it last read as a container, while it does not, for an edit to be read against.
+    var lastReadable: String?
 
     /// Where a new container is filed: beneath `parent`, a container the library holds, as the item
     /// `item` at `position` in its sequence `sequence`; or, with no parent, at the top of the library.
@@ -78,7 +83,7 @@ public struct ContainerDraft: Hashable, Sendable, Identifiable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case id, library, container, title, base, baseText, text, edited, creating, attributions, baseAttributions
-        case declined
+        case declined, replacedOutlines, lastReadable
     }
 
     /// A draft as this Mac kept it, one kept before drafts carried attributions with none.
@@ -96,6 +101,8 @@ public struct ContainerDraft: Hashable, Sendable, Identifiable, Codable {
         attributions = try values.decodeIfPresent([Attribution].self, forKey: .attributions) ?? []
         baseAttributions = try values.decodeIfPresent([Attribution].self, forKey: .baseAttributions) ?? []
         declined = try values.decodeIfPresent([ExternalRef].self, forKey: .declined)
+        replacedOutlines = try values.decodeIfPresent([String: String].self, forKey: .replacedOutlines)
+        lastReadable = try values.decodeIfPresent(String.self, forKey: .lastReadable)
     }
 
     /// A change from the library's container on screen, whose sidecar is its base.
@@ -126,21 +133,64 @@ public struct ContainerDraft: Hashable, Sendable, Identifiable, Codable {
         }
     }
 
-    /// Removes an attribution alone: the operator saying the text is their own.
-    public mutating func removeAttribution(of subject: Attribution.Subject) {
-        attributions.removeAll { $0.subject == subject }
+    /// The operator's edit of the text, in the form or by hand: an outline attributed to nobody that they
+    /// write or change is theirs. Text that does not read is kept, and the edit read once it does,
+    /// against what last did.
+    public mutating func edit(_ text: String) {
+        let before = lastReadable ?? self.text
+        self.text = text
+        edited = .now
+        guard let after = value else {
+            lastReadable = before
+            return
+        }
+        lastReadable = nil
+        guard let held = Self.container(before) else {
+            attributions = Self.pruned(attributions, for: after)
+            return
+        }
+        change { $0.edit(from: held, to: after) }
+    }
+
+    /// The operator saying an outline is their own words, whoever's it was.
+    public mutating func claim(_ subject: Attribution.Subject) {
+        change { $0.claim(subject) }
         edited = .now
     }
 
-    /// The draft made smddb's record, taken in, but for what smddb never takes: a field attributed to a
-    /// provider whose content is not CC0 keeps the draft's value, with its attribution, since smddb's
-    /// says nothing of it. An alternative the record does not have goes with its outline. Of any other
+    /// Removes an attribution alone: the outline is nobody's, for smddb's to replace.
+    public mutating func removeAttribution(of subject: Attribution.Subject) {
+        change { $0.disclaim(subject) }
+        edited = .now
+    }
+
+    private mutating func change(_ change: (inout OutlineAuthorship) -> Void) {
+        var authorship = OutlineAuthorship(attributions: attributions, replaced: replacedOutlines)
+        change(&authorship)
+        attributions = authorship.attributions
+        replacedOutlines = authorship.replaced.isEmpty ? nil : authorship.replaced
+    }
+
+    /// The container's outlines that may be the operator's own words, each with whose it is now, its own
+    /// first; none while the text does not read.
+    public var outlines: [(subject: Attribution.Subject, attribution: Attribution?)] {
+        guard let value else { return [] }
+        let subjects = [Attribution.Subject.outline] + value.alternatives.map { .outline(ofAlternative: $0.id) }
+        let written = OutlineAuthorship.outlines(of: value)
+        return subjects.filter { written[$0] != nil }.map { subject in
+            (subject, attributions.first { $0.subject == subject })
+        }
+    }
+
+    /// The draft made smddb's record, taken in, but for the operator's own words and what smddb never
+    /// takes: a field attributed to the operator, or to a provider whose content may not go to smddb,
+    /// keeps the draft's value, with its attribution. An alternative the record does not have goes with its outline. Of any other
     /// attributed field, one whose value changes loses its attribution, and one that reads the same
     /// keeps it.
     public mutating func take(_ record: Container) {
         let before = value
         var container = record
-        for attribution in attributions where !attribution.provider.releasesContentAsCC0 {
+        for attribution in attributions where attribution.provider.staysWhenARecordIsTaken {
             if attribution.subject == .outline {
                 container.outline = before?.outline
             } else if let alternative = attribution.subject.alternative,
@@ -151,6 +201,8 @@ public struct ContainerDraft: Hashable, Sendable, Identifiable, Codable {
             }
         }
         set(container)
+        replacedOutlines = nil
+        lastReadable = nil
         attributions.removeAll { attribution in
             if attribution.subject == .outline { return before?.outline != container.outline }
             if let alternative = attribution.subject.alternative {
@@ -194,7 +246,9 @@ public struct ContainerDraft: Hashable, Sendable, Identifiable, Codable {
     }
 
     /// The text as a container, or nil when it does not read as one.
-    public var value: Container? {
+    public var value: Container? { Self.container(text) }
+
+    private static func container(_ text: String) -> Container? {
         try? ContainerFile.container(from: Data(text.utf8))
     }
 

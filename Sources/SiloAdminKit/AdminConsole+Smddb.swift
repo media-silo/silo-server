@@ -260,7 +260,21 @@ extension AdminConsole {
             return .nothingToTake
         }
         var draft = try ContainerDraft.change(opened.container, sidecar: opened.sidecar)
+        // An outline of the operator's own is not lost with an alternative smddb's record dropped, where
+        // nobody is shown it going, as they are in a draft.
+        let lost = draft.attributions.contains { attribution in
+            guard attribution.provider == .operator, let alternative = attribution.subject.alternative else {
+                return false
+            }
+            return !record.alternatives.contains { $0.id == alternative }
+        }
+        guard !lost else {
+            return .kept("smddb's record has no such alternative as one whose outline is your own words")
+        }
         draft.take(record)
+        guard draft.isChanged else {
+            return .kept("only an outline in your own words differs; propose it to smddb to settle it")
+        }
         do {
             switch try await store(draft, of: silo) {
             case .stored: return .taken
@@ -584,15 +598,15 @@ extension AdminConsole {
     }
 
     /// A sidecar's container as smddb may take it: each field the sidecar attributes to a provider whose
-    /// content is not CC0 given the value smddb's record holds, or none when there is no record, and
-    /// each attributed to a CC0 provider as it stands; and the attributions it left out.
+    /// content may not go to smddb given the value smddb's record holds, or none when there is no
+    /// record, and each attributed to a CC0 provider or to the operator as it stands; and the attributions it left out.
     public nonisolated static func contributable(
         _ sidecar: Sidecar,
         record: Container?
     ) -> (Container, [Attribution]) {
         var container = sidecar.container
         var left: [Attribution] = []
-        for attribution in sidecar.attributions where !attribution.provider.releasesContentAsCC0 {
+        for attribution in sidecar.attributions where !attribution.provider.mayGoToSmddb {
             if attribution.subject == .outline {
                 container.outline = record?.outline
                 left.append(attribution)
