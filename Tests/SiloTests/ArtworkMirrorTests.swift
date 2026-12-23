@@ -114,6 +114,75 @@ struct ArtworkMirrorTests {
         }
     }
 
+    /// When no copy can be made, here because a file stands where the library's folder of copies would
+    /// be, a request is served the library's file itself, and a pass makes nothing and stops nothing.
+    @Test func aCopyThatCannotBeMadeServesTheLibrarysFile() throws {
+        let bench = try Bench()
+        defer { bench.remove() }
+        try Self.jpeg.write(to: bench.folder.appendingPathComponent("poster.jpg"))
+        try FileManager.default.createDirectory(at: bench.mirror.folder, withIntermediateDirectories: true)
+        try Data().write(to: bench.mirror.folder.appendingPathComponent("main"))
+
+        let served = try #require(bench.served("poster"))
+        #expect(served.url.standardizedFileURL == bench.folder.appendingPathComponent("poster.jpg").standardizedFileURL)
+        #expect(served.format == .jpg)
+        bench.mirror.pass()
+        #expect(bench.copies().isEmpty)
+        #expect(try Data(contentsOf: bench.mirror.folder.appendingPathComponent("main")).isEmpty)
+    }
+
+    /// A copy is kept only when the file is still what it was when the copy began: one that changed
+    /// meanwhile keeps nothing, since the copy may be of neither. A copy another made first is the copy.
+    @Test func aCopyIsOfTheFileAsItWasWhenItsStampWasRead() throws {
+        let bench = try Bench()
+        defer { bench.remove() }
+        let source = bench.folder.appendingPathComponent("poster.jpg")
+        try Self.jpeg.write(to: source)
+        let before = try #require(ArtworkMirror.Stamp(of: source))
+        let copy = bench.mirror.folder.appendingPathComponent("main/\(Fixture.thirdMan.id.value)")
+            .appendingPathComponent(before.name(of: "poster", as: .jpg))
+
+        try Data(Self.jpeg + [0x33]).write(to: source)
+        #expect(try !bench.mirror.make(copy, from: source, as: before), "the file changed after its stamp was read")
+        #expect(bench.copies().isEmpty, "and nothing is kept")
+
+        let now = try #require(ArtworkMirror.Stamp(of: source))
+        let current = copy.deletingLastPathComponent().appendingPathComponent(now.name(of: "poster", as: .jpg))
+        #expect(try bench.mirror.make(current, from: source, as: now))
+        #expect(try bench.mirror.make(current, from: source, as: now), "a copy already made")
+        #expect(bench.copies() == [current.lastPathComponent])
+
+        try FileManager.default.removeItem(at: source)
+        let gone = copy.deletingLastPathComponent().appendingPathComponent("thumb.\(now.number).jpg")
+        #expect(throws: (any Error).self, "a file gone before it is copied") {
+            try bench.mirror.make(gone, from: source, as: now)
+        }
+        #expect(bench.copies() == [current.lastPathComponent], "and nothing is left of the copy begun")
+    }
+
+    /// A copy being written is left to the request writing it, and one left an hour is removed as
+    /// abandoned.
+    @Test func aPassRemovesACopyAbandonedPartWay() throws {
+        let bench = try Bench()
+        defer { bench.remove() }
+        try Self.jpeg.write(to: bench.folder.appendingPathComponent("poster.jpg"))
+        bench.mirror.pass()
+        let place = bench.mirror.folder.appendingPathComponent("main/\(Fixture.thirdMan.id.value)")
+        let abandoned = place.appendingPathComponent(".abandoned")
+        let writing = place.appendingPathComponent(".writing")
+        try Data().write(to: abandoned)
+        try Data().write(to: writing)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-2 * ArtworkMirror.abandoned)],
+            ofItemAtPath: abandoned.path
+        )
+
+        bench.mirror.pass()
+        #expect(!FileManager.default.fileExists(atPath: abandoned.path))
+        #expect(FileManager.default.fileExists(atPath: writing.path))
+        #expect(bench.copies().count == 2, "the poster's copy and the one being written")
+    }
+
     /// Whether the condition holds within five seconds.
     private static func until(_ condition: () -> Bool) async -> Bool {
         for _ in 0..<500 {

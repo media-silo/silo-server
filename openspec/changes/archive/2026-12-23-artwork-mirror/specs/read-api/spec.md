@@ -34,4 +34,5 @@ silo no longer serves; a library that is unavailable SHALL be passed over with i
 - **THEN** its copies are kept
 
 Pinned by: `Tests/SiloTests/ArtworkMirrorTests.swift` (`aRequestIsServedACopyOfTheFileAsItIsNow`,
-`thePassCopiesAheadAndRemovesWhatIsGone`).
+`thePassCopiesAheadAndRemovesWhatIsGone`, `aCopyThatCannotBeMadeServesTheLibrarysFile`,
+`aCopyIsOfTheFileAsItWasWhenItsStampWasRead`, `aPassRemovesACopyAbandonedPartWay`).

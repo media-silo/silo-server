@@ -56,14 +56,8 @@ package struct ArtworkMirror: Service, Sendable {
     /// A pass at start, then one every interval, until cancelled or the silo shuts down.
     package func run() async {
         await cancelWhenGracefulShutdown { [self] in
-            while !Task.isCancelled {
-                pass()
-                do {
-                    try await Task.sleep(for: interval)
-                } catch {
-                    return
-                }
-            }
+            // A sleep cut short is the service cancelled.
+            repeat { pass() } while (try? await Task.sleep(for: interval)) != nil
         }
     }
 
@@ -175,7 +169,7 @@ package struct ArtworkMirror: Service, Sendable {
     /// Copies the library's file beside the copy and renames it into place, with the file's modification
     /// time, so its entity tag is the one the file would have. False, with nothing kept, when the file
     /// changed while it was copied, since the copy may then be of neither.
-    private func make(_ copy: URL, from source: URL, as stamp: Stamp) throws -> Bool {
+    func make(_ copy: URL, from source: URL, as stamp: Stamp) throws -> Bool {
         let place = copy.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
         let beside = place.appendingPathComponent(".\(UUID().uuidString)")
