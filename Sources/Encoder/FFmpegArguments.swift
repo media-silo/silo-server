@@ -16,8 +16,9 @@ extension Recipe {
     }
 
     /// The same, for an input that may be a concat list: only how the input is given differs, so the
-    /// stream indices are the joined media's either way.
-    public func ffmpegArguments(input: EncodeInput, output: URL) -> [String] {
+    /// stream indices are the joined media's either way. Given a chapters file, a `ChapterList`'s text,
+    /// the output's chapters are read from it as a second input, and no longer copied from the first.
+    public func ffmpegArguments(input: EncodeInput, chapters: URL? = nil, output: URL) -> [String] {
         var arguments = [
             "-y", "-nostdin", "-hide_banner", "-loglevel", "error",
             "-progress", "pipe:1", "-nostats",
@@ -26,6 +27,7 @@ extension Recipe {
         case .file(let file): arguments += ["-i", file.path]
         case .concat(let list): arguments += ["-f", "concat", "-safe", "0", "-i", list.path]
         }
+        if let chapters { arguments += ["-f", "ffmetadata", "-i", chapters.path] }
         for stream in layout.streams {
             arguments += ["-map", "0:\(stream.sourceAbsoluteIndex)"]
         }
@@ -50,7 +52,8 @@ extension Recipe {
                 }
             }
         }
-        arguments += ["-map_metadata", "0", "-map_chapters", "0", "-f", self.output.ffmpegFormat, output.path]
+        arguments += ["-map_metadata", "0", "-map_chapters", chapters == nil ? "0" : "1"]
+        arguments += ["-f", self.output.ffmpegFormat, output.path]
         return arguments
     }
 }
@@ -92,6 +95,43 @@ public struct ConcatList: Hashable, Sendable {
             if let outpoint = piece.outpoint { lines.append("outpoint \(outpoint)") }
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+}
+
+/// An output's chapters in `ffmpeg`'s metadata format, which it reads as an input of its own.
+public struct ChapterList: Hashable, Sendable {
+    public var chapters: [OutputChapter]
+
+    public init(_ chapters: [OutputChapter]) {
+        self.chapters = chapters
+    }
+
+    /// The list as `ffmpeg` reads it. An end is always written, since it complains of a chapter without
+    /// one: the start stands in for an end that is not known.
+    public var text: String {
+        var lines = [";FFMETADATA1"]
+        for chapter in chapters {
+            lines += ["[CHAPTER]", "TIMEBASE=1/1000", "START=\(Self.milliseconds(chapter.start))"]
+            lines.append("END=\(Self.milliseconds(max(chapter.start, chapter.end ?? chapter.start)))")
+            if let title = chapter.title { lines.append("title=\(Self.escaped(title))") }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private static func milliseconds(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
+
+    private static func escaped(_ text: String) -> String {
+        var escaped = ""
+        for scalar in text.unicodeScalars {
+            if "=;#\\\n".unicodeScalars.contains(scalar) { escaped.append("\\") }
+            escaped.unicodeScalars.append(scalar)
+        }
+        return escaped
+    }
+
+    /// Whether a probed file has these chapters, by how many there are and what each is called.
+    public func matches(_ probed: ProbedSource) -> Bool {
+        probed.chapters.map { $0.title ?? "" } == chapters.map { $0.title ?? "" }
     }
 }
 

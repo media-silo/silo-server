@@ -2871,6 +2871,8 @@ components:
             $ref: "#/components/schemas/TrackMapping"
         chapters:
           type: array
+          description: >
+            Names for the chapters of the joined media, by number from one across its segments.
           items:
             $ref: "#/components/schemas/Chapter"
         segments:
@@ -3210,6 +3212,11 @@ components:
             type: string
         layoutMatched:
           type: boolean
+        namesMatched:
+          type: boolean
+          description: >
+            Whether the output has the names the claim carried; absent when it carried none, or when
+            the node does not know of them. Names that did not arrive do not fail the job.
 
     PlacementSummary:
       type: object
@@ -3403,6 +3410,25 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ClaimedSegment"
+        chapters:
+          type: array
+          description: The chapters the output is to have; absent when it is to have its one source's own.
+          items:
+            $ref: "#/components/schemas/OutputChapter"
+
+    OutputChapter:
+      description: >
+        A chapter of an encode's output: its start and end in seconds, with no end when that is not
+        known, and its title when it has one.
+      type: object
+      required: [start]
+      properties:
+        start:
+          type: number
+        end:
+          type: number
+        title:
+          type: string
 
     ClaimedSegment:
       description: >

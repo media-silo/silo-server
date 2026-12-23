@@ -49,7 +49,9 @@ settings that are set, its filters joined with commas into one `-filter:<specifi
 and each free option sorted by name as `-<name>:<specifier> <value>`. Filters SHALL be spelled
 `yadif=deint=interlaced` for automatic deinterlacing, `yadif` for always, `scale=<w>:<h>` with
 `-2` for an omitted dimension, and a custom filter as its own text. The list SHALL end
-`-map_metadata 0 -map_chapters 0 -f matroska <output>`. Only the `mkv`/`matroska` container is
+`-map_metadata 0 -map_chapters 0 -f matroska <output>`, or, given a chapters file, SHALL take it as
+its second input, `-f ffmetadata -i <chapters>`, and end
+`-map_metadata 0 -map_chapters 1 -f matroska <output>`. Only the `mkv`/`matroska` container is
 exercised.
 
 #### Scenario: the recipe is the argument list
@@ -60,7 +62,12 @@ exercised.
 - **WHEN** the small-extras rule encodes a 352x288 interlaced featurette
 - **THEN** the video's arguments include `-preset:v:0 slow -crf:v:0 22 -pix_fmt:v:0 yuv420p -filter:v:0 yadif=deint=interlaced`
 
-Pinned by: `Tests/EncoderTests/ArgumentsTests.swift` (`theRecipeIsTheArgumentList`, `aReencodedVideoCarriesItsFilters`).
+#### Scenario: chapters of its own
+- **WHEN** a recipe runs with a chapters file
+- **THEN** the file is the second input, every stream is still mapped from input 0, and the list ends
+  `-map_metadata 0 -map_chapters 1 -f matroska <output>`
+
+Pinned by: `Tests/EncoderTests/ArgumentsTests.swift` (`theRecipeIsTheArgumentList`, `aReencodedVideoCarriesItsFilters`, `chaptersOfItsOwnAreASecondInput`).
 
 ### Requirement: Progress is reported a block at a time as the encode runs
 
@@ -239,3 +246,16 @@ it, which for a span of chapters is where the source divides itself.
 - **THEN** the input is a concat list naming `disc1.mkv` then `disc2.mkv`, with no points
 
 Pinned by: `Tests/EncoderTests/ArgumentsTests.swift` (`severalSegmentsOrASpanAreOneConcatInput`), `Tests/SiloTests/JobTests.swift` (`aSpanOfOneHeldSourceAndAWholeFetchedOneAreEncodedAsOneInput`, which encodes a span and a whole source through the list).
+
+### Requirement: Chapters are written in ffmpeg's metadata format
+The chapters given for an output SHALL be written as an `ffmetadata` file: `;FFMETADATA1`, then for
+each chapter in order a `[CHAPTER]` section with `TIMEBASE=1/1000`, `START` and `END` in whole
+milliseconds and, when it has one, its `title`, in which `=`, `;`, `#`, `\` and a newline are escaped
+with a backslash. `END` SHALL always be written, the chapter's start standing in for an end that is not
+known.
+
+#### Scenario: a title with ffmpeg's own characters
+- **WHEN** a chapter titled `A=B; #1 \ C` is written and the encode's output is probed
+- **THEN** the output's chapter has that title exactly
+
+Pinned by: `Tests/EncoderTests/ArgumentsTests.swift` (`chaptersOfItsOwnAreASecondInput`), `Tests/SiloTests/JobTests.swift` (`aSpanOfOneHeldSourceAndAWholeFetchedOneAreEncodedAsOneInput`, which probes the title back out of an encode).

@@ -69,5 +69,5 @@ stream, or is empty.
 - **WHEN** a binding of a source with four chapters names chapter 5
 - **THEN** the binding is refused with 400, naming chapter 5, and nothing is stored
 
-Pinned by: `Tests/SiloTests/ServerTests.swift` (`aBindingOrAnApplicationThatCannotBeMadeKeepsNothing`), `Tests/SiloKitTests/BindingTests.swift` (`segmentsThatCannotBeJoinedAreRefused`).
-A chapter or track name refused is pinned by nothing yet.
+Pinned by: `Tests/SiloTests/ServerTests.swift` (`aBindingOrAnApplicationThatCannotBeMadeKeepsNothing`), `Tests/SiloKitTests/BindingTests.swift` (`segmentsThatCannotBeJoinedAreRefused`, `chaptersAreNamedByTheirNumberInTheJoinedMedia`).
+A track name refused is pinned by nothing yet.

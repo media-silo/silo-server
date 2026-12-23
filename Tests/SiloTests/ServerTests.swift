@@ -2546,14 +2546,15 @@ extension ServerTests {
         source: String,
         chapters: (Int, Int)? = nil,
         item: String = "part2",
-        documents: [String] = Self.documents
+        documents: [String] = Self.documents,
+        names: String = "[]"
     ) -> Data {
         let documents = String(decoding: try! JSONEncoder().encode(documents), as: UTF8.self)
         let span = chapters.map { #", "chapters": { "from": \#($0.0), "to": \#($0.1) }"# } ?? ""
         return Data(
             """
             { "library": "main", "containers": \(documents), "item": "\(item)",
-              "tracks": [ { "feature": "commentary1", "audio": 2 } ],
+              "tracks": [ { "feature": "commentary1", "audio": 2 } ], "chapters": \(names),
               "segments": [ { "source": "\(source)"\(span) } ] }
             """.utf8
         )
@@ -2808,6 +2809,16 @@ extension ServerTests {
             let past = try await answer("/v1/bindings", Self.bindingBody(source: source.id, chapters: (2, 5)))
             #expect(past.0 == 400)
             #expect(past.1.contains("has no chapter 5"))
+            let misnamed = try await answer(
+                "/v1/bindings",
+                Self.bindingBody(
+                    source: source.id,
+                    chapters: (2, 2),
+                    names: #"[ { "index": 2, "title": "Opening" } ]"#
+                )
+            )
+            #expect(misnamed.0 == 400)
+            #expect(misnamed.1.contains("chapter 2 is named, which the joined media does not have"), "a span of one")
             #expect(
                 try await answer("/v1/bindings", Self.bindingBody(source: "nothing")).1.contains("no source nothing")
             )

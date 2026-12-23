@@ -169,11 +169,15 @@ public struct EncodeResult: Hashable, Sendable, Codable {
     /// The output's stream kinds and codecs in order, as probed, so a person can see what was made.
     public var streams: [String]
     public var layoutMatched: Bool
+    /// Whether the output has the names the claim carried. Nil when it carried none, and from a node
+    /// that does not know of them. Names that did not arrive fail nothing: the encode is good.
+    public var namesMatched: Bool?
 
-    public init(sizeBytes: Int64? = nil, streams: [String], layoutMatched: Bool) {
+    public init(sizeBytes: Int64? = nil, streams: [String], layoutMatched: Bool, namesMatched: Bool? = nil) {
         self.sizeBytes = sizeBytes
         self.streams = streams
         self.layoutMatched = layoutMatched
+        self.namesMatched = namesMatched
     }
 }
 
@@ -200,11 +204,19 @@ public struct Claim: Hashable, Sendable, Codable {
     /// the job cannot be run.
     public var recipe: StoredRecipe?
     public var segments: [ClaimedSegment]
+    /// The chapters the output is to have; nil when it is to have its one source's own.
+    public var chapters: [OutputChapter]?
 
-    public init(job: Job, recipe: StoredRecipe?, segments: [ClaimedSegment]) {
+    public init(
+        job: Job,
+        recipe: StoredRecipe?,
+        segments: [ClaimedSegment],
+        chapters: [OutputChapter]? = nil
+    ) {
         self.job = job
         self.recipe = recipe
         self.segments = segments
+        self.chapters = chapters
     }
 }
 

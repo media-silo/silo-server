@@ -20,8 +20,7 @@ an empty name.
 - **WHEN** a binding of a source with four chapters names chapter 5
 - **THEN** the binding is refused with 400, naming chapter 5, and nothing is stored
 
-Pinned by: `Tests/SiloTests/ServerTests.swift` (`aBindingOrAnApplicationThatCannotBeMadeKeepsNothing`), `Tests/SiloKitTests/BindingTests.swift` (`segmentsThatCannotBeJoinedAreRefused`).
-A chapter name refused is pinned by nothing yet.
+Pinned by: `Tests/SiloTests/ServerTests.swift` (`aBindingOrAnApplicationThatCannotBeMadeKeepsNothing`), `Tests/SiloKitTests/BindingTests.swift` (`segmentsThatCannotBeJoinedAreRefused`, `chaptersAreNamedByTheirNumberInTheJoinedMedia`).
 
 ## ADDED Requirements
 
@@ -42,4 +41,4 @@ does not name keeps its source's title.
   second with eight
 - **THEN** the joined media has eighteen chapters, the eleventh starting at 3600 seconds
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloKitTests/BindingTests.swift` (`theJoinedMediaHasItsSegmentsChaptersNumberedFromOne`, `chaptersAreNamedByTheirNumberInTheJoinedMedia`).

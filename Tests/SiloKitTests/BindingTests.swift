@@ -2,6 +2,7 @@
 // Copyright (c) 2026 the media-silo project authors
 
 import Foundation
+import SmdSidecar
 import Testing
 
 @testable import SiloKit
@@ -46,6 +47,52 @@ struct BindingTests {
         #expect(joined.segments.map(\.source) == ["one", "two"])
         #expect(joined.segments.allSatisfy { $0.isWhole })
         #expect(joined.duration == 5990.4 * 2)
+    }
+
+    @Test func theJoinedMediaHasItsSegmentsChaptersNumberedFromOne() throws {
+        var titled = Self.playAll
+        for index in titled.chapters.indices { titled.chapters[index].title = "Chapter 0\(index + 1)" }
+
+        let whole = try JoinedMedia([Self.segment("title")], specs: ["title": titled])
+        #expect(whole.isOneWholeSource)
+        #expect(whole.chapters.map(\.start) == [0, 1497.6, 2995.2, 4492.8])
+        #expect(whole.chapters.last?.end == 5990.4)
+
+        let span = try JoinedMedia([Self.segment("title", 2, 3)], specs: ["title": titled])
+        #expect(!span.isOneWholeSource)
+        #expect(span.chapters.map(\.title) == ["Chapter 02", "Chapter 03"])
+        #expect(span.chapters.first?.start == 0, "moved to where the output begins")
+        #expect(span.chapters.last?.end.map { abs($0 - 2995.2) < 0.001 } == true)
+
+        let joined = try JoinedMedia([Self.segment("title", 4), Self.segment("title")], specs: ["title": titled])
+        #expect(joined.chapters.count == 5)
+        #expect(joined.chapters[1].start == joined.chapters[0].end)
+        #expect(abs(joined.chapters[1].start - 1497.6) < 0.001, "the second segment's begin where it does")
+
+        var endless = titled
+        endless.duration = nil
+        let unknown = try JoinedMedia(
+            [Self.segment("one"), Self.segment("two")],
+            specs: ["one": endless, "two": titled]
+        )
+        #expect(unknown.chapters.count == 4, "nothing after a segment of unknown length can be placed")
+        #expect(unknown.chapters.last?.end == nil)
+    }
+
+    @Test func chaptersAreNamedByTheirNumberInTheJoinedMedia() throws {
+        let span = try JoinedMedia([Self.segment("title", 3, 4)], specs: ["title": Self.playAll])
+        try span.check([Chapter(index: 1, title: "The Tomb")])
+        #expect(span.chapters(named: [Chapter(index: 1, title: "The Tomb")]).map(\.title) == ["The Tomb", nil])
+        #expect(
+            span.chapters(named: [Chapter(index: 3, title: "Nowhere")]) == span.chapters,
+            "a name an old binding has for a chapter there is not"
+        )
+        #expect(throws: BindingError.noChapterToName(3, of: 2)) { try span.check([Chapter(index: 3, title: "No")]) }
+        #expect(throws: BindingError.noChapterToName(0, of: 2)) { try span.check([Chapter(index: 0, title: "No")]) }
+        #expect(throws: BindingError.chapterNamedTwice(1)) {
+            try span.check([Chapter(index: 1, title: "One"), Chapter(index: 1, title: "Two")])
+        }
+        #expect(throws: BindingError.emptyChapterName(2)) { try span.check([Chapter(index: 2, title: " ")]) }
     }
 
     @Test func segmentsThatCannotBeJoinedAreRefused() {

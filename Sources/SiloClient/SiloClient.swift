@@ -252,6 +252,7 @@ public struct SiloClient: Sendable, JobsAPI {
         var job: Job?
         var recipe: StoredRecipe?
         var segments: [ClaimedSegment]?
+        var chapters: [OutputChapter]?
     }
 
     public func claim(node: String, capabilities: Set<String>) async throws -> Claim? {
@@ -260,7 +261,9 @@ public struct SiloClient: Sendable, JobsAPI {
             "/v1/jobs/claim",
             body: ClaimRequest(node: node, capabilities: capabilities.sorted())
         )
-        return reply.job.map { Claim(job: $0, recipe: reply.recipe, segments: reply.segments ?? []) }
+        return reply.job.map {
+            Claim(job: $0, recipe: reply.recipe, segments: reply.segments ?? [], chapters: reply.chapters)
+        }
     }
 
     public func report(_ job: String, progress: JobProgress) async throws -> JobState {
