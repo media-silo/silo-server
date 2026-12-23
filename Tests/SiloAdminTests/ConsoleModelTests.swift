@@ -5,6 +5,8 @@
 import Foundation
 @testable import SiloAdminKit
 import SiloDiscovery
+import SmdKit
+import SmdSidecar
 import Synchronization
 import Testing
 @testable import SiloAdmin
@@ -584,6 +586,77 @@ struct ConsoleModelTests {
         await model.forgetMissingGroup(season, in: "films", on: silo)
         #expect(forgotten.withLock { $0 } == [season], "the season alone is asked, and those beneath it go with it")
         #expect(model.pendingActions[silo.id]?.first?.disk == 0, "and the library is read again")
+    }
+
+    /// smddb's record is taken for a library's containers one after another: one the silo refuses, and one
+    /// with a draft kept on this Mac, stay the library's and those after them are still taken; stopped, it
+    /// finishes the one under way and takes no other.
+    @Test func smddbsRecordsAreTakenOneAfterAnotherPastARefusalAndAKeptDraft() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "smddb-clone-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ids = ["00000000000000b1", "00000000000000b2", "00000000000000b3", "00000000000000b4"]
+        let held = try ids.map { Container(id: try #require(ContainerID($0)), type: .movie, title: Title("Film")!) }
+        for var record in held {
+            record.year = 1979
+            try await LocalRepository(root: folder).save(record)
+        }
+        let sidecars = Dictionary(
+            uniqueKeysWithValues: try held.map { ($0.id.value, try SidecarFile.data(for: Sidecar(container: $0))) }
+        )
+        let (model, silo) = try await changingModel(SiloState(head: 3))
+        let keptClone = UserDefaults.standard.object(forKey: ConsoleModel.smddbFolderKey)
+        defer { UserDefaults.standard.set(keptClone, forKey: ConsoleModel.smddbFolderKey) }
+
+        let put = Mutex<[String]>([])
+        let others = Self.changingSilo(SiloState(head: 3))
+        let base = "/v1/libraries/films/containers/"
+        Stub.handler.withLock {
+            $0 = { request in
+                guard let path = request.url?.path, path.hasPrefix(base) else { return others(request) }
+                let rest = path.dropFirst(base.count).split(separator: "/").map(String.init)
+                guard let id = rest.first, let sidecar = sidecars[id] else { return (404, Data()) }
+                if rest.count == 2 { return (200, sidecar) }
+                guard request.httpMethod == "PUT" else { return (200, Self.reading(id, "Film")) }
+                put.withLock { $0.append(id) }
+                let refused = id == ids[0]
+                let findings = refused ? #"{"severity":"error","text":"item part1 has presentations"}"# : ""
+                return (
+                    refused ? 422 : 200,
+                    Data(#"{"applied":\#(!refused),"sidecar":"","digest":"","findings":[\#(findings)]}"#.utf8)
+                )
+            }
+        }
+        await model.chooseClone(folder)
+        #expect(model.smddbProblem == nil)
+        let drafted = ConsoleModel.ContainerKey(silo: silo.id, library: "films", container: ids[1])
+        await model.open(drafted)
+        model.editContainer(drafted)
+        await model.settleContainerCheck(for: silo)
+        put.withLock { $0 = [] }
+
+        var last = TakingAll()
+        await model.takeAllSmddbRecords(ids, in: "films", on: silo) { last = $0 }
+        #expect(last.failure == nil)
+        #expect(last.outcomes[ids[0]] == .kept("item part1 has presentations"))
+        guard case .kept(let reason)? = last.outcomes[ids[1]] else {
+            Issue.record("a container with a draft is not taken")
+            return
+        }
+        #expect(reason.contains("draft"))
+        #expect(last.outcomes[ids[2]] == .taken && last.outcomes[ids[3]] == .taken, "the rest go on")
+        #expect(last.taken == 2)
+        #expect(put.withLock { $0 } == [ids[0], ids[2], ids[3]], "in order, the drafted one never sent")
+
+        put.withLock { $0 = [] }
+        var stopped = TakingAll()
+        await Task {
+            await model.takeAllSmddbRecords([ids[2], ids[3]], in: "films", on: silo) {
+                stopped = $0
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }.value
+        #expect(stopped.outcomes == [ids[2]: .taken], "stopped, it takes no other")
+        #expect(put.withLock { $0 } == [ids[2]])
     }
 
     /// A container's summary as a list gives it, and its own reading, for `renamingSilo`.

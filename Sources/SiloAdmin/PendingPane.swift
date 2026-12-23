@@ -39,6 +39,12 @@ struct PendingPane: View {
     }
 }
 
+/// A section's *Update All…*: what it does, said on hover, and the sheet it opens, which asks first.
+private struct UpdateAll {
+    var help: String
+    var action: () -> Void
+}
+
 /// A section's disclosure, its name counted, open or closed as the operator last left it.
 private struct PendingSection<Content: View>: View {
     let title: String
@@ -47,6 +53,8 @@ private struct PendingSection<Content: View>: View {
     let library: PendingLibrary
     let silo: AdminConsole.Silo
     let model: ConsoleModel
+    /// What settles every entry of the section that one act can, where there is such an act.
+    var updateAll: UpdateAll?
     @ViewBuilder let content: () -> Content
 
     private var expanded: Binding<Bool> {
@@ -63,6 +71,12 @@ private struct PendingSection<Content: View>: View {
             HStack {
                 Label(title, systemImage: systemImage)
                 Spacer()
+                if let updateAll {
+                    Button("Update All…", action: updateAll.action)
+                        .controlSize(.small)
+                        .disabled(!library.pending.attention.available)
+                        .help(library.pending.attention.available ? updateAll.help : "The library is unavailable")
+                }
                 if let count { Text("\(count)").monospacedDigit().foregroundStyle(.secondary) }
             }
         }
@@ -128,6 +142,20 @@ private struct SmddbSection: View {
     let library: PendingLibrary
     let silo: AdminConsole.Silo
     let model: ConsoleModel
+    /// The containers *Update All…* was asked for, as they differed then.
+    @State private var takingAll: TakeAll?
+
+    private struct TakeAll: Identifiable {
+        let id = UUID()
+        var containers: [SiloClient.ContainerDigest]
+    }
+
+    private var updateAll: UpdateAll? {
+        guard let differing = library.smddb?.differing, !differing.isEmpty else { return nil }
+        return UpdateAll(help: "Take smddb's record for every container that differs from it") {
+            takingAll = TakeAll(containers: differing)
+        }
+    }
 
     var body: some View {
         PendingSection(
@@ -136,7 +164,8 @@ private struct SmddbSection: View {
             count: library.smddb?.count,
             library: library,
             silo: silo,
-            model: model
+            model: model,
+            updateAll: updateAll
         ) {
             if let smddb = library.smddb {
                 if smddb.count == 0 {
@@ -171,6 +200,90 @@ private struct SmddbSection: View {
                 Text(model.smddbProblem ?? "smddb's clone cannot be read.").foregroundStyle(.secondary)
             }
         }
+        .sheet(item: $takingAll) { asked in
+            TakeAllSheet(containers: asked.containers, library: library.library, silo: silo, model: model)
+        }
+    }
+}
+
+/// Taking smddb's record for every container that differs: the containers named and what is lost said
+/// before anything is stored, then what each came to. Closing it stops before the next container.
+private struct TakeAllSheet: View {
+    let containers: [SiloClient.ContainerDigest]
+    let library: String
+    let silo: AdminConsole.Silo
+    let model: ConsoleModel
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var taking: TakingAll?
+    @State private var work: Task<Void, Never>?
+    @State private var finished = false
+
+    private var working: Bool { work != nil && !finished }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Take smddb's Record for \(containers.count) in \(library)").font(.headline)
+            Text(summary).fixedSize(horizontal: false, vertical: true)
+            if let failure = taking?.failure {
+                Label(failure, systemImage: "exclamationmark.octagon").foregroundStyle(.red)
+            }
+            List(containers, id: \.id) { container in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(container.displayTitle)
+                        Spacer()
+                        outcome(of: container.id)
+                    }
+                    if case .kept(let reason)? = taking?.outcomes[container.id] {
+                        Text(reason).font(.caption).foregroundStyle(.orange).textSelection(.enabled)
+                    }
+                }
+            }
+            .frame(minHeight: 160, maxHeight: 320)
+            HStack {
+                if working { ProgressView().controlSize(.small) }
+                Spacer()
+                if working {
+                    Button("Stop") { work?.cancel() }.keyboardShortcut(.cancelAction)
+                } else {
+                    Button(finished ? "Done" : "Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
+                if work == nil {
+                    Button("Take All", role: .destructive, action: start)
+                }
+            }
+        }
+        .padding(20)
+        .frame(minWidth: 480)
+        .interactiveDismissDisabled(working)
+        .onDisappear { work?.cancel() }
+    }
+
+    private var summary: String {
+        guard work != nil else {
+            return "Each container's own fields become smddb's. Changes made in the library and not yet proposed "
+                + "to smddb are lost, and so is an outline read from a provider. Presentations stay as they are; "
+                + "a folder is renamed where its container's name changes."
+        }
+        let taken = "\(taking?.taken ?? 0) of \(containers.count) taken"
+        return finished ? taken + "." : taken + "…"
+    }
+
+    @ViewBuilder private func outcome(of id: String) -> some View {
+        switch taking?.outcomes[id] {
+        case .taken?: Label("Taken", systemImage: "checkmark").foregroundStyle(.secondary)
+        case .nothingToTake?: Text("No longer differs").foregroundStyle(.secondary)
+        case .kept?: Label("Not taken", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+        case nil: EmptyView()
+        }
+    }
+
+    private func start() {
+        work = Task {
+            await model.takeAllSmddbRecords(containers.map(\.id), in: library, on: silo) { taking = $0 }
+            finished = true
+        }
     }
 }
 
@@ -180,6 +293,14 @@ private struct DiskSection: View {
     let library: PendingLibrary
     let silo: AdminConsole.Silo
     let model: ConsoleModel
+    @State private var layingOut = false
+
+    private var updateAll: UpdateAll? {
+        guard library.hasLayoutNames else { return nil }
+        return UpdateAll(help: "Lay the library out again, renaming every folder the layout names otherwise") {
+            layingOut = true
+        }
+    }
 
     var body: some View {
         PendingSection(
@@ -188,7 +309,8 @@ private struct DiskSection: View {
             count: library.disk,
             library: library,
             silo: silo,
-            model: model
+            model: model,
+            updateAll: updateAll
         ) {
             let attention = library.pending.attention
             if !attention.available {
@@ -211,6 +333,9 @@ private struct DiskSection: View {
                     .frame(maxWidth: .infinity)
                     .task { await model.loadMoreAttention(of: library.library, on: silo) }
             }
+        }
+        .sheet(isPresented: $layingOut) {
+            LayOutSheet(silo: silo, library: library.library, model: model)
         }
     }
 }
