@@ -281,6 +281,21 @@ The section SHALL read, when it opens and at the console's cadence while it is o
 out-of-date report, its digests and its attention's counts with the first page of its entries, and
 SHALL read the rest of the entries a page at a time as the operator scrolls to them; a group read
 across two pages SHALL be one entry. The section's own name SHALL count what every library needs.
+A section one act can settle entries of SHALL offer *Update All…* beside its name while it lists such an
+entry, disabled while the library is unavailable:
+
+- **smddb**, while a container differs from smddb's record, SHALL take smddb's record for every one that
+  differs. The console SHALL first name them, and say that changes not yet proposed and outlines read
+  from a provider are lost, and SHALL store nothing until the operator confirms. It SHALL then store
+  them one after another, each based on the sidecar as the silo has it then and compared again first. A
+  container the silo refuses, one missing, one whose sidecar changed meanwhile and one with a draft
+  kept on this Mac SHALL stay the library's, with the reason said beside it, and the rest SHALL go on. A
+  failure to reach the silo SHALL stop it, and the operator MAY stop it, the container under way
+  finished and no other begun. The containers smddb lacks SHALL NOT be proposed by it.
+- **Disk**, while the last walk's findings hold a `layoutName`, SHALL open laying the library out again,
+  as that entry's own action does. It SHALL forget nothing.
+- **Rules** SHALL offer none, since the section makes nothing again.
+
 Each library's sections SHALL be open or closed as the operator last left them, kept on this Mac
 between launches. Forgetting a container SHALL be confirmed by the operator, naming the containers it
 forgets.
@@ -300,11 +315,18 @@ forgets.
   does not hold
 - **THEN** the library's smddb section lists it, offered to be proposed
 
+#### Scenario: every differing container taken
+- **WHEN** four of a library's containers differ from smddb's record, the silo refuses the first, and the
+  second has a draft kept on this Mac, and the operator confirms *Update All…* in the smddb section
+- **THEN** the last two are taken, and the first two stay the library's, each with its reason
+
 Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 (`eachLibrarysOutOfDateIsReadWithWhatIsStillToCheck`,
-`eachLibrarysPendingActionsAreReadAndComparedWithSmddbByDigest`),
+`eachLibrarysPendingActionsAreReadAndComparedWithSmddbByDigest`,
+`smddbsRecordIsTakenForEachContainerThatDiffersAndARefusalIsAnOutcome`),
 `Tests/SiloAdminTests/ConsoleModelTests.swift` (`pendingActionsAreCountedPagedAndAMissingGroupForgottenWhole`,
-`aPendingSectionLeftOpenIsOpenAtTheNextLaunch`),
+`aPendingSectionLeftOpenIsOpenAtTheNextLaunch`,
+`smddbsRecordsAreTakenOneAfterAnotherPastARefusalAndAKeptDraft`),
 `Tests/SiloTests/CheckTests.swift` (`aDraftsImpactIsWhatTheCheckFindsOnceItIsInForce`). The pane
 itself, and the actions that hand over to the Libraries section, are pinned by nothing yet, as the
 rest of the shell is.

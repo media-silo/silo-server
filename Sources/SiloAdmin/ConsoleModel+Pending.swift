@@ -25,6 +25,21 @@ struct PendingLibrary: Hashable, Sendable {
     var disk: Int { pending.attention.counts.disk }
     /// What the library's sections count together.
     var count: Int { rules + (smddb?.count ?? 0) + disk }
+
+    /// Whether the last walk found a folder the layout names otherwise, which laying out again settles.
+    var hasLayoutNames: Bool {
+        pending.attention.counts.findings.contains { $0.kind == "layoutName" && $0.count > 0 }
+    }
+}
+
+/// Taking smddb's record for every container of a library that differed when it was asked: what each
+/// came to so far, by id, and whether it is still going.
+struct TakingAll: Hashable, Sendable {
+    var outcomes: [String: AdminConsole.TakeOutcome] = [:]
+    /// Why it stopped before the end, when the silo could not be reached or refused the console.
+    var failure: String?
+
+    var taken: Int { outcomes.values.count { $0 == .taken } }
 }
 
 extension ConsoleModel {
@@ -114,6 +129,47 @@ extension ConsoleModel {
     func takeSmddbRecord(_ container: String, in library: String, on silo: AdminConsole.Silo) async {
         await showInLibrary(container, in: library, on: silo)
         await takeSmddbRecord(of: ContainerKey(silo: silo.id, library: library, container: container))
+    }
+
+    /// Takes smddb's record for each of the containers, one after another, telling `progress` as each is
+    /// settled. One the silo refuses, or with a draft kept on this Mac, stays the library's and the rest
+    /// go on; a failure to reach the silo stops it. Cancelled, it finishes the one under way and stops
+    /// before the next. The library's readings and its pending actions are read again after.
+    func takeAllSmddbRecords(
+        _ ids: [String],
+        in library: String,
+        on silo: AdminConsole.Silo,
+        progress: (TakingAll) -> Void
+    ) async {
+        guard let database else { return }
+        loadContainerDrafts(for: silo)
+        var taking = TakingAll()
+        for id in ids {
+            if Task.isCancelled { break }
+            let key = ContainerKey(silo: silo.id, library: library, container: id)
+            if containerDraft(for: key) != nil {
+                taking.outcomes[id] = .kept("a draft of it is kept on this Mac; store or discard that first")
+            } else {
+                // Its own task, awaited, so that a stop does not cut short a store the silo is making.
+                let console = console
+                let one = Task {
+                    try await console.takeSmddbRecord(of: id, in: library, of: silo, from: database)
+                }
+                do {
+                    taking.outcomes[id] = try await one.value
+                } catch {
+                    taking.failure = describe(error)
+                }
+            }
+            progress(taking)
+            if taking.failure != nil { break }
+        }
+        // Read again even when stopped, since what was taken before that has changed the library.
+        await Task {
+            await loadContainers(for: silo)
+            await openAgain(in: library, of: silo)
+            await loadPending(for: silo)
+        }.value
     }
 
     /// Proposes a container smddb lacks, with the ones beneath it, from the Libraries section.

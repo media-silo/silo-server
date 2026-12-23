@@ -225,6 +225,53 @@ extension AdminConsole {
         return draft
     }
 
+    /// How taking smddb's record of one container ended, as one of many taken without a draft kept.
+    public enum TakeOutcome: Hashable, Sendable {
+        /// The silo wrote the sidecar.
+        case taken
+        /// It no longer differs from smddb's record, or smddb no longer holds it: nothing was sent.
+        case nothingToTake
+        /// The library keeps its own, and why, in the silo's words where the silo refused it.
+        case kept(String)
+    }
+
+    /// Stores smddb's record over a container the library holds, based on its sidecar as the silo has it
+    /// now. The two are compared again first, as the digests were, so one settled since is left alone. A
+    /// refusal is an outcome and not an error, so that those after it are still taken.
+    public func takeSmddbRecord(
+        of container: String,
+        in library: String,
+        of silo: Silo,
+        from database: any ContainerDatabase
+    ) async throws -> TakeOutcome {
+        let opened: OpenedContainer
+        do {
+            opened = try await open(container: container, in: library, of: silo)
+        } catch SiloClientError.status(404, _) {
+            return .kept("the library no longer holds it")
+        }
+        guard opened.container.missing == nil else { return .kept("the library's walk no longer reaches it") }
+        let sidecar = try SidecarFile.sidecar(from: opened.sidecar)
+        guard let record = try await database.container(sidecar.container.id) else { return .nothingToTake }
+        let held = SiloKit.ContainerDigest.digest(of: sidecar)
+        guard SiloKit.ContainerDigest.digest(of: record, omitting: held.omitted) != held.digest else {
+            return .nothingToTake
+        }
+        var draft = try ContainerDraft.change(opened.container, sidecar: opened.sidecar)
+        draft.take(record)
+        do {
+            switch try await store(draft, of: silo) {
+            case .stored: return .taken
+            case .refused(let result):
+                let errors = result.findings.filter { $0.severity == .error }.map(\.text)
+                return .kept(errors.isEmpty ? "the silo refused it" : errors.joined(separator: "; "))
+            case .landedFirst: return .kept("its sidecar changed while it was being taken")
+            }
+        } catch let refused as StoreRefused {
+            return .kept(refused.reason)
+        }
+    }
+
     /// Whether the library holds a container, by asking for it.
     private func holds(_ id: ContainerID, in library: String, of silo: Silo) async throws -> Bool {
         do {

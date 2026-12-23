@@ -2616,6 +2616,47 @@ extension AdminConsoleTests {
         #expect(Set(try await AdminConsole.search("", in: database).map(\.id)).count == 2, "every root")
     }
 
+    /// smddb's record is taken for one container of many: stored over the library's own fields; left alone
+    /// where they differ only in what smddb never takes, or no longer; and refused in the silo's words,
+    /// the library keeping its own.
+    @Test func smddbsRecordIsTakenForEachContainerThatDiffersAndARefusalIsAnOutcome() async throws {
+        let (database, folder) = Self.clone()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func film(_ id: String, _ title: String, year: Int) -> Container {
+            Container(id: ContainerID(id)!, type: .movie, title: Title(title)!, year: year, yearInTitle: true)
+        }
+        let alien = film("00000000000000f1", "Alien", year: 1979)
+        let aliens = film("00000000000000f2", "Aliens", year: 1986)
+        let refused = film("00000000000000f3", "Refused", year: 2000)
+        for record in [alien, aliens, refused] { try await database.save(record) }
+
+        var mistaken = alien
+        mistaken.year = 1997
+        var outlined = aliens
+        outlined.outline = "The library's outline, read from TMDb."
+        var older = refused
+        older.title = Title("Accepted")!
+        let held = HeldLibrary([mistaken, older, Self.ark])
+        let tmdb = [Attribution(subject: .outline, provider: .tmdb, value: "679", read: .today)]
+        held.file(Sidecar(container: outlined, attributions: tmdb), in: "tv")
+        let (console, home) = try await Self.smddbConsole(held)
+
+        func take(_ id: ContainerID) async throws -> AdminConsole.TakeOutcome {
+            try await console.takeSmddbRecord(of: id.value, in: "tv", of: home, from: database)
+        }
+        #expect(try await take(alien.id) == .taken)
+        #expect(held.container(alien.id) == alien, "the library's fields are smddb's")
+        #expect(try await take(alien.id) == .nothingToTake, "and there is nothing left to take")
+        #expect(try await take(aliens.id) == .nothingToTake, "a TMDb outline is no difference")
+        #expect(held.container(aliens.id)?.outline == outlined.outline, "so it is kept")
+        #expect(try await take(refused.id) == .kept("the validator refuses it"))
+        #expect(held.container(refused.id) == older, "a refusal leaves the library's")
+        #expect(try await take(Self.ark.id) == .nothingToTake, "smddb has no record of it")
+        #expect(
+            try await take(ContainerID("00000000000000ff")!) == .kept("the library no longer holds it")
+        )
+    }
+
     /// An import goes beneath the nearest of smddb's ancestors the library holds, with the descendants
     /// chosen; a parent whose sidecar is older than smddb's record is offered as an edit draft from
     /// smddb first; and a container the library holds is offered as an edit, never imported.
