@@ -21,13 +21,17 @@ import WireMVC
 package struct ArtworkController {
     private let libraries: Libraries
     private let index: Index
+    private let mirror: ArtworkMirror
 
     @Inject
-    package init(libraries: Libraries, index: Index) {
+    package init(libraries: Libraries, index: Index, mirror: ArtworkMirror) {
         self.libraries = libraries
         self.index = index
+        self.mirror = mirror
     }
 
+    /// Served from the silo's copy of the library's file as it is now, `ArtworkMirror`, so a library on
+    /// drives that have spun down answers without waiting for them.
     @Get("/libraries/{library}/containers/{id}/artwork/{kind}")
     @RawRoute
     package func artwork<Sender: HTTPResponseSender & ~Copyable & SendableMetatype>(
@@ -35,7 +39,8 @@ package struct ArtworkController {
         pathParameters: [String: Substring],
         responseSender: consuming sending Sender
     ) async throws where Sender.Writer: ~Copyable {
-        guard let target = try target(pathParameters), let file = Artwork.file(of: target.kind, in: target.folder)
+        guard let target = try target(pathParameters),
+            let file = mirror.file(of: target.kind, of: target.id, in: target.library, at: target.folder)
         else {
             try await responseSender.sendAndFinish(HTTPResponse(status: .notFound))
             return
