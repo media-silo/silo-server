@@ -285,8 +285,8 @@ A section one act can settle entries of SHALL offer *Update All…* beside its n
 entry, disabled while the library is unavailable:
 
 - **smddb**, while a container differs from smddb's record, SHALL take smddb's record for every one that
-  differs. The console SHALL first name them, and say that changes not yet proposed and outlines read
-  from a provider are lost, and SHALL store nothing until the operator confirms. It SHALL then store
+  differs. The console SHALL first name them, and say that changes not yet proposed are lost, and
+  SHALL store nothing until the operator confirms. It SHALL then store
   them one after another, each based on the sidecar as the silo has it then and compared again first. A
   container the silo refuses, one missing, one whose sidecar changed meanwhile and one with a draft
   kept on this Mac SHALL stay the library's, with the reason said beside it, and the rest SHALL go on. A
@@ -713,7 +713,10 @@ be no difference: the library's container is compared as smddb may take it, with
 smddb's record holds it. To learn which of a library's containers differ, the console SHALL compare
 the library's digests, as the silo answers them, with the digest of each of the clone's containers as
 SmdKit's `ContainerFile` writes it, less the fields the library's digest names as omitted, and SHALL
-read in full only the containers whose digests differ, to say how they differ.
+read in full only the containers whose digests differ, to say how they differ. Wherever the console
+takes smddb's record of a container the library holds, as an edit draft or in *Update All…*, each such
+field SHALL keep the library's value and its attribution, and every other of the container's own fields
+SHALL be smddb's; an alternative the record does not have SHALL go, its outline with it.
 
 #### Scenario: a container corrected in the library
 - **WHEN** the operator has corrected a container's year in a library, and the clone holds the
@@ -729,12 +732,19 @@ read in full only the containers whose digests differ, to say how they differ.
   the film holds another outline and is otherwise the same
 - **THEN** the browser says the film matches smddb's record, and the smddb section does not list it
 
+#### Scenario: a record taken over an outline read from TMDb
+- **WHEN** a library's film has another year than smddb's record and an outline its sidecar attributes
+  to TMDb, and the operator takes smddb's record
+- **THEN** the film has smddb's year, and its outline and that outline's attribution are as they were
+
 #### Scenario: a large library compared
 - **WHEN** a library holds two thousand containers, of which three differ from the clone
 - **THEN** the console reads the library's digests and those three containers, and no other
 
 Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
-(`aLibrarysContainersStandAgainstSmddb`, `eachLibrarysPendingActionsAreReadAndComparedWithSmddbByDigest`).
+(`aLibrarysContainersStandAgainstSmddb`, `eachLibrarysPendingActionsAreReadAndComparedWithSmddbByDigest`,
+`smddbsRecordIsTakenForEachContainerThatDiffersAndARefusalIsAnOutcome`,
+`anAlternativesOutlineIsAttributedAsTheContainersIs`).
 The setting and the reading again are pinned by nothing yet, as the rest of the shell is.
 
 ### Requirement: A container is imported from smddb into a library, beneath the nearest ancestor the library holds
@@ -764,7 +774,7 @@ container, based on the sidecar the browser read.
 #### Scenario: a container the library holds
 - **WHEN** the operator picks in smddb a container the library already holds
 - **THEN** the console offers an edit draft of the library's container whose document is smddb's,
-  and imports nothing
+  but for a field smddb never takes, which stays the library's, and imports nothing
 
 Pinned by: `Tests/SiloAdminKitTests/AdminConsoleTests.swift`
 (`aContainerIsImportedFromSmddbBeneathTheNearestHeldAncestor`). The search and the choosing are

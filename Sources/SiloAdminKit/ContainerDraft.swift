@@ -3,6 +3,7 @@
 
 import Foundation
 import SiloClient
+import SiloKit
 import SmdKit
 import SmdSidecar
 import Synchronization
@@ -131,10 +132,24 @@ public struct ContainerDraft: Hashable, Sendable, Identifiable, Codable {
         edited = .now
     }
 
-    /// The draft made another document's, whose fields are not the attributed text: smddb's record,
-    /// taken in. A field whose value changes loses its attribution; one that reads the same keeps it.
-    public mutating func take(_ container: Container) {
+    /// The draft made smddb's record, taken in, but for what smddb never takes: a field attributed to a
+    /// provider whose content is not CC0 keeps the draft's value, with its attribution, since smddb's
+    /// says nothing of it. An alternative the record does not have goes with its outline. Of any other
+    /// attributed field, one whose value changes loses its attribution, and one that reads the same
+    /// keeps it.
+    public mutating func take(_ record: Container) {
         let before = value
+        var container = record
+        for attribution in attributions where !attribution.provider.releasesContentAsCC0 {
+            if attribution.subject == .outline {
+                container.outline = before?.outline
+            } else if let alternative = attribution.subject.alternative,
+                let held = before?.alternatives.first(where: { $0.id == alternative }),
+                let index = container.alternatives.firstIndex(where: { $0.id == alternative })
+            {
+                container.alternatives[index].outline = held.outline
+            }
+        }
         set(container)
         attributions.removeAll { attribution in
             if attribution.subject == .outline { return before?.outline != container.outline }

@@ -2607,6 +2607,17 @@ extension AdminConsoleTests {
         let unknown = try SidecarFile.data(for: Sidecar(container: Self.ark))
         #expect(try await AdminConsole.standing(of: unknown, in: database) == .absent)
 
+        var outlined = alien
+        outlined.outline = "TMDb's words"
+        let tmdb = Attribution(subject: .outline, provider: .tmdb, value: "348", read: .today)
+        let attributed = try SidecarFile.data(for: Sidecar(container: outlined, attributions: [tmdb]))
+        #expect(
+            try await AdminConsole.standing(of: attributed, in: database) == .matches,
+            "an outline smddb never takes is no difference"
+        )
+        let own = try SidecarFile.data(for: Sidecar(container: outlined))
+        #expect(try await AdminConsole.standing(of: own, in: database) == .differs(alien), "the library's own is")
+
         alien.externalRefs = [ExternalRef(provider: .tmdb, value: "348")]
         try await database.save(alien)
         try await database.save(Self.series(naming: []))
@@ -2649,6 +2660,12 @@ extension AdminConsoleTests {
         #expect(try await take(alien.id) == .nothingToTake, "and there is nothing left to take")
         #expect(try await take(aliens.id) == .nothingToTake, "a TMDb outline is no difference")
         #expect(held.container(aliens.id)?.outline == outlined.outline, "so it is kept")
+        outlined.year = 1985
+        held.file(Sidecar(container: outlined, attributions: tmdb), in: "tv")
+        #expect(try await take(aliens.id) == .taken)
+        #expect(held.container(aliens.id)?.year == 1986, "the year is smddb's")
+        #expect(held.container(aliens.id)?.outline == outlined.outline, "and the TMDb outline still kept")
+        #expect(held.sidecar(aliens.id)?.attributions == tmdb, "with its attribution")
         #expect(try await take(refused.id) == .kept("the validator refuses it"))
         #expect(held.container(refused.id) == older, "a refusal leaves the library's")
         #expect(try await take(Self.ark.id) == .nothingToTake, "smddb has no record of it")
@@ -3802,8 +3819,16 @@ extension AdminConsoleTests {
         var fromSmddb = draft
         var record = reworded
         record.outline = "smddb's own words"
+        record.year = 1975
         fromSmddb.take(record)
-        #expect(fromSmddb.attributions.isEmpty, "smddb's text is not TMDb's")
+        #expect(fromSmddb.value?.year == 1975, "smddb's own fields are taken")
+        #expect(fromSmddb.value?.outline == reworded.outline, "and not its outline, over one it never takes")
+        #expect(fromSmddb.attributions == [attribution])
+        var free = draft
+        free.attributions = [Attribution(subject: .outline, provider: .wikidata, value: "Q1", read: .today)]
+        free.take(record)
+        #expect(free.value?.outline == "smddb's own words", "a CC0 provider's is smddb's to replace")
+        #expect(free.attributions.isEmpty, "and smddb's text is not Wikidata's")
         var sameText = draft
         sameText.take(reworded)
         #expect(sameText.attributions == [attribution])
@@ -5290,8 +5315,8 @@ extension AdminConsoleTests {
         #expect(leftOut == [tmdb])
     }
 
-    /// An alternative's outline is attributed as the container's is: pruned with it, lost when smddb's
-    /// differs, and given smddb's value in a contribution; a draft kept before attributions reads with
+    /// An alternative's outline is attributed as the container's is: pruned with it, kept when smddb's
+    /// record is taken unless the record has no such alternative, and given smddb's value in a contribution; a draft kept before attributions reads with
     /// none; and a new container's attributions are made with it.
     @Test func anAlternativesOutlineIsAttributedAsTheContainersIs() async throws {
         let (database, folder) = Self.clone()
@@ -5340,6 +5365,11 @@ extension AdminConsoleTests {
         var smddbs = made
         smddbs.alternatives[0].outline = "smddb's words"
         differing.take(smddbs)
+        #expect(differing.value?.alternatives[0].outline == "TMDb's words")
+        #expect(differing.attributions == [attribution])
+        smddbs.alternatives = []
+        differing.take(smddbs)
+        #expect(differing.value?.alternatives.isEmpty == true, "the alternative goes with its outline")
         #expect(differing.attributions.isEmpty)
 
         var kept = try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)) as! [String: Any]
