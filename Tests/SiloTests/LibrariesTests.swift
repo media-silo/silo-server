@@ -249,6 +249,108 @@ struct LibrariesTests {
         #expect(bench.libraries.lastWalk(of: library.id)?.available == true, "the turn's walk is the last walk")
     }
 
+    /// Edits a container of the bench's library as the container route does.
+    private static func edit(
+        _ id: ContainerID,
+        in bench: Bench,
+        _ change: (inout Container) -> Void
+    ) async throws -> ContainerEditOutcome {
+        let row = try #require(try bench.index.container(id, in: "main"))
+        var container = try #require(try bench.index.sidecar(id, in: "main")).container
+        change(&container)
+        return try await ContainerEditor.edit(
+            id,
+            in: bench.present,
+            document: String(decoding: ContainerFile.data(for: container), as: UTF8.self),
+            basedOn: row.digest,
+            dryRun: false,
+            libraries: bench.libraries,
+            index: bench.index
+        )
+    }
+
+    /// An edit that renames a folder reads what moved, with everything beneath it, and the parent that
+    /// records it, and nothing else: a change elsewhere waits for the next walk, which finds nothing of
+    /// the move left to read or judge.
+    @Test func anEditThatRenamesAFolderReadsOnlyWhatMoved() async throws {
+        let bench = try Bench()
+        defer { bench.remove() }
+        let library = bench.present
+        try Placer.apply(try Self.placement(into: library.root, from: bench.root))
+        let stray = library.root.appendingPathComponent("Doctor Who (1963)/01 - Season 13/Stray")
+        try FileManager.default.createDirectory(at: stray, withIntermediateDirectories: true)
+        try ContainerFile.data(for: Fixture.brief).write(to: stray.appendingPathComponent("container.smd"))
+        try bench.libraries.walkAtBoot()
+        let before = try bench.index.presentations(of: Self.serial.id, in: "main")
+        let walked = try #require(bench.libraries.lastWalk(of: "main"))
+        let strays = { bench.libraries.lastWalk(of: "main")?.report.findings.filter { $0.kind == .unreferenced } }
+        #expect(strays()?.map(\.path) == ["Doctor Who (1963)/01 - Season 13/Stray/container.smd"])
+        try Bench.place(Fixture.brief, into: library.root, from: bench.root)
+
+        let season = try await Self.edit(Self.season.id, in: bench) { $0.title = Title("Season Thirteen")! }
+        let folder = "Doctor Who (1963)/01 - Season Thirteen"
+        #expect(season.moves == [FolderMove(from: "Doctor Who (1963)/01 - Season 13", to: folder)])
+        #expect(try bench.index.container(Self.season.id, in: "main")?.folder == folder)
+        #expect(try bench.index.container(Self.serial.id, in: "main")?.folder == "\(folder)/01 - Pyramids of Mars")
+        let after = try bench.index.presentations(of: Self.serial.id, in: "main")
+        #expect(after.map(\.id) == before.map(\.id))
+        #expect(after.allSatisfy { $0.path.hasPrefix(folder + "/") })
+        #expect(
+            try bench.index.sidecar(Self.series.id, in: "main")?.children[Self.season.id]
+                == "01 - Season Thirteen/container.smd",
+            "the parent is read, with the new path"
+        )
+        #expect(try bench.index.container(Fixture.brief.id, in: "main") == nil, "nothing else is looked at")
+        #expect(bench.libraries.lastWalk(of: "main")?.walkedAt == walked.walkedAt, "and nothing was walked")
+        #expect(strays()?.map(\.path) == ["\(folder)/Stray/container.smd"], "a finding moves with its folder")
+
+        // The top of the library, everything beneath it two levels down.
+        _ = try await Self.edit(Self.series.id, in: bench) { $0.year = 1964 }
+        #expect(
+            try bench.index.container(Self.serial.id, in: "main")?.folder
+                == "Doctor Who (1964)/01 - Season Thirteen/01 - Pyramids of Mars"
+        )
+        let report = try await bench.libraries.walk(library).report
+        #expect(report.read == 1, "the walk reads the film placed behind the server's back alone")
+        #expect(report.removed == 0 && report.missing == 0)
+        #expect(report.unchanged == 4)
+    }
+
+    /// Two children of one title, numbered down when the entry before them goes, each take a folder: the
+    /// second takes the one the first left, and neither is mistaken for the other.
+    @Test func aContainerMovedIntoTheFolderAnotherLeftIsHeldThere() async throws {
+        let bench = try Bench()
+        defer { bench.remove() }
+        try bench.libraries.walkAtBoot()
+        let ids = ["00000000000000b1", "00000000000000b2", "00000000000000b3"].map { ContainerID($0)! }
+        var show = Container(id: ContainerID("00000000000000b0")!, type: .series, title: Title("Twins")!)
+        show.sequences = [
+            Sequence(
+                id: "seasons",
+                items: ids.enumerated().map { .child(Entry.Child(id: ItemID("s\($0.offset)")!, container: $0.element)) }
+            )
+        ]
+        // The first is named and not held, so an edit may take it away.
+        let twins = ids.dropFirst().map { Container(id: $0, type: .season, title: Title("Twin")!) }
+        _ = try await ContainerMaker.create(
+            ([show] + twins).map { String(decoding: ContainerFile.data(for: $0), as: UTF8.self) },
+            parent: nil,
+            in: bench.present,
+            dryRun: false,
+            libraries: bench.libraries,
+            index: bench.index
+        )
+        let folders = { try ids.dropFirst().map { try bench.index.container($0, in: "main")?.folder } }
+        #expect(try folders() == ["Twins/02 - Twin", "Twins/03 - Twin"])
+
+        let outcome = try await Self.edit(show.id, in: bench) { $0.sequences[0].items.removeFirst() }
+        #expect(outcome.moves.count == 2)
+        #expect(try folders() == ["Twins/01 - Twin", "Twins/02 - Twin"])
+        #expect(bench.libraries.lastWalk(of: "main")?.report.findings.isEmpty == true)
+        let report = try await bench.libraries.walk(bench.present).report
+        #expect(report.read == 0 && report.removed == 0 && report.missing == 0 && report.findings.isEmpty)
+    }
+
     /// A dry run of an edit or a creation is answered while the library is held, as a walk holds it: the
     /// library is let go only once both have answered.
     @Test(.timeLimit(.minutes(1))) func aDryRunDoesNotWaitForTheLibrary() async throws {
