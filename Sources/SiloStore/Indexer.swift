@@ -133,7 +133,11 @@ public enum Indexer {
                 )
             )
         }
-        // A finding on a sidecar the walk reached is about the container it holds.
+        nameContainers(in: &report, found: found)
+    }
+
+    /// Gives each finding on a sidecar that was reached the container that sidecar holds.
+    private static func nameContainers(in report: inout ScanReport, found: [ContainerID: String]) {
         let held = Dictionary(found.map { ("\($0.value)/\(SidecarFile.fileName)", $0.key.value) }) { first, _ in
             first
         }
@@ -182,6 +186,9 @@ public enum Indexer {
         let known: [String: IndexedSidecar]
         /// Whether to go on to each sidecar's children; a refresh reads one sidecar alone.
         var descend = true
+        /// The folder whose contents the silo moved, when the walk is of them alone: a container the
+        /// index holds outside it is held elsewhere, and one it holds within it has only moved.
+        var movedFrom: String?
         var reached: Set<String> = []
         var found: [ContainerID: String] = [:]
         var report = ScanReport()
@@ -332,7 +339,8 @@ public enum Indexer {
         // that one is still there.
         let id = sidecar.container.id
         if let first = try walk.found[id]
-            ?? (walk.descend ? nil : heldElsewhere(id, than: folder, in: library, index: index))
+            ?? (walk.descend && walk.movedFrom == nil
+                ? nil : heldElsewhere(id, than: folder, movedFrom: walk.movedFrom, in: library, index: index))
         {
             walk.report.findings.append(
                 Finding(
@@ -411,14 +419,17 @@ public enum Indexer {
     }
 
     /// The folder of the library's sidecar for the container, when the index holds it at a folder other
-    /// than this one and that sidecar is still there.
+    /// than this one and that sidecar is still there. A folder within the one things moved from is not
+    /// elsewhere: what is there now may be another container that has taken its place.
     private static func heldElsewhere(
         _ id: ContainerID,
         than folder: String,
+        movedFrom: String?,
         in library: LibraryConfig,
         index: Index
     ) throws -> String? {
         guard let row = try index.container(id, in: library.id), row.folder != folder,
+            movedFrom.map({ row.folder != $0 && !row.folder.hasPrefix($0 + "/") }) ?? true,
             FileManager.default.fileExists(
                 atPath: library.root.appendingPathComponent("\(row.folder)/\(SidecarFile.fileName)").path
             )
@@ -446,5 +457,45 @@ public enum Indexer {
         let path = url.resolvingSymlinksInPath().path
         guard path.hasPrefix(rootPath + "/") else { return path }
         return String(path.dropFirst(rootPath.count + 1))
+    }
+}
+
+// MARK: - Following a move
+
+extension Indexer {
+    /// Reads a container the silo moved, or whose children it moved, and everything beneath it, where
+    /// they are now, and its parent when its own folder moved, whose sidecar records the new path.
+    /// Nothing else in the library is looked at, and nothing is judged missing, which is a walk's to do.
+    /// `folder` is where the container was, and the report is of the container and what is beneath it.
+    public static func follow(
+        _ moves: [FolderMove],
+        of id: ContainerID,
+        from folder: String,
+        parent: ContainerID?,
+        in library: LibraryConfig,
+        index: Index
+    ) throws -> ScanReport {
+        let now = moves.first { $0.from == folder }?.to ?? folder
+        // The parent first, so that the container is placed among its children as they are now.
+        if now != folder, let parent, let row = try index.container(parent, in: library.id) {
+            _ = try refresh(
+                folder: row.folder,
+                parent: row.parent.flatMap(ContainerID.init),
+                in: library,
+                index: index
+            )
+        }
+        let recorded = try index.sidecars(in: library.id, within: folder)
+        var known = Dictionary(uniqueKeysWithValues: recorded.map { ($0.path, $0) })
+        // Its own sidecar was written, so it is read whatever its time and size say.
+        known["\(folder)/\(SidecarFile.fileName)"] = nil
+        var walk = Walk(library: library, index: index, known: known, movedFrom: folder)
+        try visit(folder: now, parent: parent, expecting: id, walk: &walk)
+        try index.forgetRecords(
+            ofSidecarsAt: Array(Set(recorded.map(\.path)).subtracting(walk.reached)),
+            in: library.id
+        )
+        nameContainers(in: &walk.report, found: walk.found)
+        return walk.report
     }
 }

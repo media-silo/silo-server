@@ -26,8 +26,21 @@ package struct ContainerEditOutcome: Sendable {
     package var findings: [Finding]
     /// The folders the edit moved, or would move.
     package var moves: [FolderMove] = []
+    /// What the index is yet to be told of an edit that moved folders.
+    package var toFollow: MovedContainer?
 
     package var errors: [Finding] { findings.filter { $0.severity == .error } }
+}
+
+/// A container an edit moved, or whose children it moved: where it was, for `Libraries.follow` to read
+/// it where it is.
+package struct MovedContainer: Hashable, Sendable {
+    package var id: ContainerID
+    package var folder: String
+    package var parent: ContainerID?
+    package var moves: [FolderMove]
+    /// Whether every folder was renamed and every new path recorded.
+    package var complete: Bool
 }
 
 /// An edit refused by its findings, with the outcome that carries them; nothing was written.
@@ -71,13 +84,13 @@ enum ContainerEditor {
             )
         }
 
-        // What moved is walked in the same turn, so it is read back with everything beneath it before
-        // any request can look for it where it was.
-        let outcome = try await libraries.exclusively(
-            library,
-            walkingAfter: { $0.applied && !$0.moves.isEmpty },
-            doing: { try edit(request, in: library, dryRun: false, index: index) }
-        )
+        // What moved is read in the same turn, with everything beneath it, before any request can look
+        // for it where it was.
+        let outcome = try await libraries.exclusively(library) {
+            let outcome = try edit(request, in: library, dryRun: false, index: index)
+            if let moved = outcome.toFollow { libraries.follow(moved, in: library) }
+            return outcome
+        }
         if outcome.applied { libraries.containerEdited() }
         return outcome
     }
@@ -91,8 +104,8 @@ enum ContainerEditor {
         var declined: [ExternalRef]?
     }
 
-    /// Edits the container within a turn of the library the caller holds, which walks the library
-    /// after an edit applied with moves. A dry run may be asked outside a turn when it is not
+    /// Edits the container within a turn of the library the caller holds, which follows
+    /// what an edit moved. A dry run may be asked outside a turn when it is not
     /// `rereading`: a conflict then leaves the index as it is, which only a turn may write.
     static func edit(
         _ request: Request,
@@ -160,6 +173,15 @@ enum ContainerEditor {
             let now = try recording(moved, in: sidecar, written: written)
             outcome.sidecar = now
             outcome.digest = IndexedContainer.digest(of: now)
+        }
+        if !moved.moves.isEmpty {
+            outcome.toFollow = MovedContainer(
+                id: id,
+                folder: row.folder,
+                parent: row.parent.flatMap(ContainerID.init),
+                moves: moved.moves,
+                complete: moved.findings.isEmpty
+            )
         }
         outcome.applied = true
         return outcome

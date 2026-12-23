@@ -323,6 +323,16 @@ public struct Index: Sendable {
         try queue.read { db in try IndexedSidecar.filter(Column("library") == library).fetchAll(db) }
     }
 
+    /// The sidecars recorded within a folder of the library, its own among them.
+    func sidecars(in library: String, within folder: String) throws -> [IndexedSidecar] {
+        // "0" is the character after "/", so the range is every path that starts with the folder.
+        try queue.read { db in
+            try IndexedSidecar.filter(
+                Column("library") == library && Column("path") >= "\(folder)/" && Column("path") < "\(folder)0"
+            ).fetchAll(db)
+        }
+    }
+
     public func count() throws -> (containers: Int, presentations: Int) {
         try queue.read { db in
             (try IndexedContainer.fetchCount(db), try IndexedPresentation.fetchCount(db))

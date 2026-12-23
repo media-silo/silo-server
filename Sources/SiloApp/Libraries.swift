@@ -14,6 +14,23 @@ package struct LastWalk: Hashable, Sendable {
     package var walkedAt: Date
     package var available: Bool
     package var report: ScanReport
+
+    /// Takes in what an edit moved since the walk, which found it where it was: the findings on what
+    /// moved give way to those on it now, but for a sidecar nothing references, which only a walk looks
+    /// for and which moved with its folder. A walk that was not applied found nothing to move.
+    mutating func follow(_ moved: MovedContainer, finding findings: [Finding]) {
+        guard available else { return }
+        report.findings =
+            report.findings.compactMap { finding in
+                guard let path = finding.path, path.hasPrefix(moved.folder + "/") else { return finding }
+                guard finding.kind == .unreferenced else { return nil }
+                var followed = finding
+                followed.path = moved.moves.reduce(path) { path, move in
+                    path.hasPrefix(move.from + "/") ? move.to + path.dropFirst(move.from.count) : path
+                }
+                return followed
+            } + findings
+    }
 }
 
 /// What adding a library at a path would find, asked before adding it: each folder along the path and
@@ -265,7 +282,7 @@ package final class Libraries: Sendable {
             return
         }
         try settings.update { $0.libraries.removeAll { $0.id == id } }
-        try await lane(of: id).exclusively { [self] in try index.forget(library: id) }
+        try await turn(of: id) { [self] in try index.forget(library: id) }
         state.withLock { state in
             state.unavailable[id] = nil
             state.lastWalks[id] = nil
@@ -287,7 +304,7 @@ package final class Libraries: Sendable {
         guard let containerID = ContainerID(id) else { throw NoSuchContainer() }
         let forgotten: [String]?
         do {
-            forgotten = try await lane(of: libraryID).exclusively { [self] in
+            forgotten = try await turn(of: libraryID) { [self] in
                 try index.forgetMissing(containerID, in: libraryID)
             }
         } catch is ContainerNotMissing {
@@ -347,7 +364,7 @@ package final class Libraries: Sendable {
     /// the library, so a walk that read a sidecar before the placement wrote it cannot index the old
     /// one after this has indexed the new.
     package func reread(_ writes: [SidecarWrite], in library: LibraryConfig) async throws {
-        try await lane(of: library.id).exclusively { [self] in
+        try await turn(of: library.id) { [self] in
             for write in writes {
                 let folder = LibraryWalker.relativePath(of: write.url.deletingLastPathComponent(), in: library.root)
                 _ = try Indexer.refresh(folder: folder, parent: write.parent, in: library, index: index)
@@ -360,7 +377,7 @@ package final class Libraries: Sendable {
     /// is read once the library is its own: a layout that moved it, and walked, has the index say
     /// where it went, so a request that arrived mid-move finds it rather than forgets it.
     package func refresh(_ container: ContainerID, in library: LibraryConfig) async throws {
-        try await lane(of: library.id).exclusively { [self] in
+        try await turn(of: library.id) { [self] in
             guard let row = try index.container(container, in: library.id) else { return }
             _ = try Indexer.refresh(
                 folder: row.folder,
@@ -375,7 +392,7 @@ package final class Libraries: Sendable {
     /// what it reads of a sidecar is still what is there when it writes.
     package func exclusively<T: Sendable>(_ library: LibraryConfig, _ body: @Sendable () throws -> T) async throws -> T
     {
-        try await lane(of: library.id).exclusively(body)
+        try await turn(of: library.id, body)
     }
 
     /// Runs `body` with the library to itself, as `exclusively` does, and when `moved` says the body
@@ -387,7 +404,7 @@ package final class Libraries: Sendable {
         walkingAfter moved: @escaping @Sendable (T) -> Bool,
         doing body: @Sendable () throws -> T
     ) async throws -> T {
-        try await lane(of: library.id).exclusively { [self] in
+        try await turn(of: library.id) { [self] in
             let result = try body()
             if moved(result) { walkInTurn(library) }
             return result
@@ -414,6 +431,35 @@ package final class Libraries: Sendable {
         checks.request()
     }
 
+    /// Reads what an edit moved where it is now, within the turn of the library the edit was made in, so
+    /// that nothing reads the index between the move and the read. Only what moved is read, however large
+    /// the library is. When a folder could not be renamed or its path not recorded, or the read fails,
+    /// the library is walked instead, which judges whatever was left.
+    package func follow(_ moved: MovedContainer, in library: LibraryConfig) {
+        guard moved.complete else { return walkInTurn(library) }
+        let started = ContinuousClock.now
+        do {
+            let report = try Indexer.follow(
+                moved.moves,
+                of: moved.id,
+                from: moved.folder,
+                parent: moved.parent,
+                in: library,
+                index: index
+            )
+            state.withLock { state in
+                state.lastWalks[library.id]?.follow(moved, finding: report.findings)
+                state.lastApplied[library.id]?.follow(moved, finding: report.findings)
+            }
+            logger.info(
+                "followed \(moved.moves.count) moved in \(library.id): \(report.read) read in \(Self.seconds(since: started))"
+            )
+        } catch {
+            logger.error("reading what moved in \(library.id) stopped, and it is walked: \(error)")
+            walkInTurn(library)
+        }
+    }
+
     /// Walks the library within a turn of it its caller already holds, after the caller moved folders,
     /// so that what moved is read back at its new path before anything else is let in. A walk that
     /// fails is logged, and the next tick's walk reads what moved.
@@ -429,17 +475,19 @@ package final class Libraries: Sendable {
     /// unavailable and the index left as it was, and kept as the library's last walk either way.
     private func walkNow(_ library: LibraryConfig, logging always: Bool) throws -> LastWalk {
         let previous = lastWalk(of: library.id)
+        let started = ContinuousClock.now
         let walk: LastWalk
         do {
             let report = try Indexer.scan(library, into: index)
             walk = LastWalk(walkedAt: .now, available: true, report: report)
             let changed = report.read > 0 || report.removed > 0 || report.missing > 0 || report.found > 0
-            if always || changed {
-                let counts =
-                    "\(report.read) read, \(report.unchanged) unchanged, \(report.removed) removed, "
-                    + "\(report.missing) missing, \(report.found) found"
-                logger.info("walked \(library.id): \(counts)")
-            }
+            let counts =
+                "\(report.read) read, \(report.unchanged) unchanged, \(report.removed) removed, "
+                + "\(report.missing) missing, \(report.found) found"
+            logger.log(
+                level: always || changed ? .info : .debug,
+                "walked \(library.id) in \(Self.seconds(since: started)): \(counts)"
+            )
             // The same findings at every tick are said once, when they first appear.
             if always || previous?.report.findings != report.findings {
                 for finding in report.findings {
@@ -463,6 +511,21 @@ package final class Libraries: Sendable {
         return walk
     }
 
+    /// Runs `body` in a turn of the library, saying so when it waited a second or more for one.
+    private func turn<T: Sendable>(of id: String, _ body: @Sendable () throws -> T) async throws -> T {
+        let asked = ContinuousClock.now
+        return try await lane(of: id).exclusively {
+            if asked.duration(to: .now) >= .seconds(1) {
+                logger.info("a request waited \(Self.seconds(since: asked)) for \(id)")
+            }
+            return try body()
+        }
+    }
+
+    private static func seconds(since start: ContinuousClock.Instant) -> String {
+        String(format: "%.2f s", start.duration(to: .now) / .seconds(1))
+    }
+
     private func lane(of id: String) -> LibraryLane {
         state.withLock { state in
             if let lane = state.lanes[id] { return lane }
@@ -471,9 +534,11 @@ package final class Libraries: Sendable {
             return lane
         }
     }
+}
 
-    // MARK: - Availability
+// MARK: - Availability
 
+extension Libraries {
     /// The library's most recent walk; nil for one never walked.
     package func lastWalk(of id: String) -> LastWalk? {
         state.withLock { $0.lastWalks[id] }

@@ -221,7 +221,7 @@ package struct StoreService: Service {
             dryRun: false,
             index: index
         )
-        if outcome.applied, !outcome.moves.isEmpty { libraries.walkInTurn(library) }
+        if let moved = outcome.toFollow { libraries.follow(moved, in: library) }
         if outcome.applied { libraries.containerEdited() }
     }
 

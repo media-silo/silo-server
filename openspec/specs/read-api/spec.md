@@ -629,7 +629,8 @@ folder's path relative to the library `from` and `to`, made or as they would be 
   SHALL rename the folder of each child the container holds whose position among its children the
   edit changed, recording each new path in the container's sidecar; SHALL re-read each sidecar it
   wrote, and each container it moved with the containers beneath it, into the index, under the same
-  lock as the moves, so that no request finds a moved container at its old path; and SHALL answer
+  lock as the moves, so that no request finds a moved container at its old path, and SHALL walk the
+  library for it only when a folder could not be renamed or its new path not recorded; and SHALL answer
   200 with `applied` true, so that the next read of the container shows the edit. A rename
   that fails SHALL leave that folder where it is and SHALL be a warning-severity finding,
   `folder "<from>" could not be renamed "<to>": <reason>`; the rest of the edit stands.
@@ -711,7 +712,8 @@ wrong bearer SHALL be 401.
 Pinned by: `Tests/SiloTests/ServerTests.swift` (`aContainersOwnFieldsAreEditedOntoTheSidecarRead`,
 `anEditMovesTheFoldersItRenames`, `anEditCarriesTheAttributionsOfItsFields`,
 `anEditCarriesTheRefsItDeclines`), `Tests/SiloTests/LibrariesTests.swift`
-(`aDryRunDoesNotWaitForTheLibrary`).
+(`aDryRunDoesNotWaitForTheLibrary`, `anEditThatRenamesAFolderReadsOnlyWhatMoved`,
+`aContainerMovedIntoTheFolderAnotherLeftIsHeldThere`).
 
 ### Requirement: A container's artwork is read, put and removed by kind
 The `LibraryContainer` a library's container route answers SHALL carry `artwork`, the kinds the
