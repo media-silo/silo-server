@@ -130,3 +130,8 @@ deltas in `openspec/changes/`, as that README describes.
   library's sidecar, as one of TMDb's is to TMDb, so that taking smddb's record of a container, alone or
   with every other that differs, keeps it; it is still a difference from smddb, and still theirs to
   propose.
+- [Encoded names](EncodedNames.md) — an encoded file carries the names its binding gives: the binding's
+  chapter names are written on the output's chapters, which an output cut from a source or joined from
+  several now has, numbered from one across its segments; a binding also names audio and subtitle tracks,
+  each titled by the binding, then by its feature, then by a copied stream's own title; the names go to
+  the node with the claim and not in the recipe, the rip is left as it is, and a name never fails a job.
