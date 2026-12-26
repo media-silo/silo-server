@@ -19,4 +19,4 @@ the source's.
 - **WHEN** a node claims a job whose binding is one whole source and names no chapter
 - **THEN** the answer carries no chapters
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloTests/JobTests.swift` (`aClaimPrefersWhatTheNodeHoldsAndHandsOverEachSpan`, `aClaimOfOneWholeSourceCarriesChaptersOnlyWhenTheyAreNamed`), `Tests/SiloClientTests/SiloClientTests.swift` (`aJobIsMadeFromARecipeAndAClaimCarriesItsSegments`).

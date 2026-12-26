@@ -149,12 +149,22 @@ public actor Worker: Service {
 
         let reached = try await reachSources(of: claim)
         let input = try encodeInput(for: claim, reached: reached)
+        let named = claim.chapters.map(ChapterList.init)
+        let chapters = try named.map { list in
+            let file = configuration.workFolder.appendingPathComponent("\(job.id).chapters")
+            try list.text.write(to: file, atomically: true, encoding: .utf8)
+            return file
+        }
 
         let output = configuration.workFolder.appendingPathComponent("\(job.id).\(recipe.output.fileExtension)")
         try? FileManager.default.removeItem(at: output)
 
         do {
-            try await encode(job.id, recipe.ffmpegArguments(input: input, output: output), duration: facts.duration)
+            try await encode(
+                job.id,
+                recipe.ffmpegArguments(input: input, chapters: chapters, output: output),
+                duration: facts.duration
+            )
         } catch  where Task.isCancelled {
             // A stop from outside terminates ffmpeg, which then exits failing. That is a cancel, not
             // a failure, whichever of the encode and the reporter saw it first.
@@ -163,13 +173,18 @@ public actor Worker: Service {
 
         let probed = try await ffprobe.probe(output)
         let mismatches = recipe.verify(against: probed, source: facts)
+        let namesMatched = named.map { $0.matches(probed) }
+        if namesMatched == false {
+            logger.warning("\(job.id): the output's chapters are not the ones the silo gave")
+        }
         let size = (try? FileManager.default.attributesOfItem(atPath: output.path)[.size] as? NSNumber)?.int64Value
         let result = EncodeResult(
             sizeBytes: size,
             streams: probed.streams.filter { [.video, .audio, .subtitle].contains($0.kind) }.map {
                 "\($0.kind.rawValue) \($0.codec)"
             },
-            layoutMatched: mismatches.isEmpty
+            layoutMatched: mismatches.isEmpty,
+            namesMatched: namesMatched
         )
         guard mismatches.isEmpty else {
             throw WorkerError.layoutMismatch(mismatches.map(\.description))

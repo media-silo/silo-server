@@ -20,4 +20,4 @@ does not know of them.
 - **WHEN** the output's layout is the recipe's and its chapters are not the claim's
 - **THEN** the job is `encoded`, and its result says the names did not match
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloTests/JobTests.swift` (`aSpanOfOneHeldSourceAndAWholeFetchedOneAreEncodedAsOneInput`, `namesThatDidNotArriveAreReportedAndFailNothing`, which measures the comparison and the job apart, not a worker whose names went astray).

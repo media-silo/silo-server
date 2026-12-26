@@ -127,6 +127,32 @@ struct ArgumentsTests {
         )
     }
 
+    @Test func chaptersOfItsOwnAreASecondInput() throws {
+        let recipe = try RecipeResolver.resolve(Self.episode, with: Self.household)
+        let input = EncodeInput.file(URL(fileURLWithPath: "/in/t00.mkv"))
+        let output = URL(fileURLWithPath: "/out/Part One.mkv")
+        let copied = recipe.ffmpegArguments(input: input, output: output)
+        let named = recipe.ffmpegArguments(
+            input: input,
+            chapters: URL(fileURLWithPath: "/work/j.chapters"),
+            output: output
+        )
+        #expect(Array(named[8..<14]) == ["-i", "/in/t00.mkv", "-f", "ffmetadata", "-i", "/work/j.chapters"])
+        #expect(Array(named[14...].dropLast(4)) == Array(copied[10...].dropLast(4)), "mapped from input 0 still")
+        #expect(named.suffix(5) == ["-map_chapters", "1", "-f", "matroska", output.path])
+
+        #expect(
+            ChapterList([
+                OutputChapter(start: 0, end: 1.5004, title: #"A=B; #1 \ C"#), OutputChapter(start: 1.5004),
+            ]).text
+                == [
+                    ";FFMETADATA1",
+                    "[CHAPTER]", "TIMEBASE=1/1000", "START=0", "END=1500", ##"title=A\=B\; \#1 \\ C"##,
+                    "[CHAPTER]", "TIMEBASE=1/1000", "START=1500", "END=1500", "",
+                ].joined(separator: "\n")
+        )
+    }
+
     @Test func aReencodedVideoCarriesItsFilters() throws {
         let facts = SourceFacts(
             kind: .featurette,

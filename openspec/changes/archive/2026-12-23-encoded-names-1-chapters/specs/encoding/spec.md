@@ -35,8 +35,7 @@ exercised.
 - **THEN** the file is the second input, every stream is still mapped from input 0, and the list ends
   `-map_metadata 0 -map_chapters 1 -f matroska <output>`
 
-Pinned by: `Tests/EncoderTests/ArgumentsTests.swift` (`theRecipeIsTheArgumentList`, `aReencodedVideoCarriesItsFilters`).
-A chapters file is pinned by nothing yet.
+Pinned by: `Tests/EncoderTests/ArgumentsTests.swift` (`theRecipeIsTheArgumentList`, `aReencodedVideoCarriesItsFilters`, `chaptersOfItsOwnAreASecondInput`).
 
 ## ADDED Requirements
 
@@ -51,4 +50,4 @@ known.
 - **WHEN** a chapter titled `A=B; #1 \ C` is written and the encode's output is probed
 - **THEN** the output's chapter has that title exactly
 
-Pinned by: nothing yet.
+Pinned by: `Tests/EncoderTests/ArgumentsTests.swift` (`chaptersOfItsOwnAreASecondInput`), `Tests/SiloTests/JobTests.swift` (`aSpanOfOneHeldSourceAndAWholeFetchedOneAreEncodedAsOneInput`, which probes the title back out of an encode).

@@ -176,7 +176,7 @@ struct JobServiceTests {
                     containers: Self.containers,
                     item: "part3",
                     tracks: [TrackMapping(feature: "commentary1", audio: 2)],
-                    chapters: [Chapter(index: 1, title: "Opening")],
+                    chapters: input.chapters.isEmpty ? [] : [Chapter(index: 1, title: "Opening")],
                     segments: Array(repeating: Binding.Segment(source: source.id, chapters: chapters), count: count)
                 )
             ).binding
@@ -538,12 +538,37 @@ struct JobServiceTests {
             "chapters two and three: from the second's start to the fourth's"
         )
         #expect(claim.segments.allSatisfy { $0.copy.holder == "box" })
+        #expect(claim.chapters?.map(\.start) == [0, 0.5, 1, 1.5], "two chapters, twice")
+        #expect(claim.chapters?.map(\.title) == ["Opening", nil, nil, nil], "the first named by the binding")
+        #expect(claim.chapters?.last?.end == 2)
         // Reported on, so the node knows it holds the first, and its next claim is for more.
         _ = try await service.report(held.id, progress: JobProgress(fraction: 0.1))
         #expect(
             try await service.claim(node: "box", capabilities: ["flac", "aac"])?.job.id == elsewhere.id,
             "then the oldest"
         )
+    }
+
+    @Test func aClaimOfOneWholeSourceCarriesChaptersOnlyWhenTheyAreNamed() async throws {
+        for names in [[], [Chapter(index: 1, title: "Opening")]] {
+            let bench = try Bench()
+            defer { bench.remove() }
+            let source = try bench.sources.register(Bench.input, key: Bench.key(), copy: try bench.copy()).source
+            let binding = try bench.bindingService.make(
+                Binding(
+                    library: "main",
+                    containers: Bench.containers,
+                    item: "part3",
+                    chapters: names,
+                    segments: [Binding.Segment(source: source.id)]
+                )
+            ).binding
+            let applied = try bench.bindingService.apply(Application(ruleset: "household"), to: binding.id)
+            _ = try bench.service.make(from: try #require(applied.recipes.first).id)
+            let claim = try #require(try await bench.service.claim(node: "box", capabilities: ["flac", "aac"]))
+            #expect(claim.recipe != nil)
+            #expect(claim.chapters?.count == (names.isEmpty ? nil : 4), "nothing named, so the file's own are copied")
+        }
     }
 
     @Test func aMismatchedLayoutFailsAndALapsedLeaseIsReclaimed() async throws {
@@ -691,7 +716,10 @@ struct WorkerTests {
         try await Self.sample(first, with: ffmpeg)
         try await Self.sample(second, with: ffmpeg)
         var input = InputSpec(probe: try await ffprobe.probe(first))
-        input.chapters = [InputSpec.Chapter(index: 1, start: 0), InputSpec.Chapter(index: 2, start: 1)]
+        input.chapters = [
+            InputSpec.Chapter(index: 1, start: 0, title: "Chapter 01"),
+            InputSpec.Chapter(index: 2, start: 1, title: "Chapter 02"),
+        ]
 
         // The first held here, opened by its path; the second served by another node, and fetched.
         let server = try FileServer(host: "127.0.0.1", port: 0, advertisedHost: "127.0.0.1")
@@ -711,6 +739,7 @@ struct WorkerTests {
                 library: "main",
                 containers: JobServiceTests.Bench.containers,
                 item: "part3",
+                chapters: [Chapter(index: 1, title: #"The Tomb = "A; #1 \ B""#)],
                 segments: [
                     Binding.Segment(source: one.id, chapters: Binding.ChapterSpan(from: 2, to: 2)),
                     Binding.Segment(source: two.id),
@@ -741,8 +770,15 @@ struct WorkerTests {
         )
         #expect(list.hasSuffix("\nfile '\(fetched.path)'\n"), "and joined whole, uncut")
         let output = try #require(encoded.output?.url)
-        let duration = try #require(try await ffprobe.probe(output).duration)
+        let probed = try await ffprobe.probe(output)
+        let duration = try #require(probed.duration)
         #expect(duration > 2.5 && duration < 3.5, "joined and cut: \(duration) seconds")
+        #expect(
+            probed.chapters.map(\.title) == [#"The Tomb = "A; #1 \ B""#, "Chapter 01", "Chapter 02"],
+            "the span's chapter as the binding names it, then the second source's own"
+        )
+        #expect(zip(probed.chapters.map(\.start), [0, 1, 2]).allSatisfy { abs($0 - $1) < 0.1 })
+        #expect(encoded.result?.namesMatched == true)
     }
 
     @Test func twoSegmentsOfOneFetchedSourceAreFetchedOnce() async throws {
@@ -817,6 +853,25 @@ struct WorkerTests {
             failures.append(reason)
             return Job(id: job, state: .failed, recipe: "gone")
         }
+    }
+
+    @Test func namesThatDidNotArriveAreReportedAndFailNothing() async throws {
+        let probed = ProbedSource(streams: [], chapters: [ProbedChapter(start: 0, title: "Chapter 01")])
+        #expect(!ChapterList([OutputChapter(start: 0, title: "The Tomb")]).matches(probed))
+        #expect(!ChapterList([]).matches(probed))
+        #expect(ChapterList([OutputChapter(start: 0, title: "Chapter 01")]).matches(probed))
+
+        let bench = try JobServiceTests.Bench()
+        defer { bench.remove() }
+        let job = try bench.service.make(from: try bench.resolved(copy: try bench.copy()).id).job
+        _ = try #require(try await bench.service.claim(node: "box", capabilities: ["flac", "aac"]))
+        let done = try await bench.service.complete(
+            job.id,
+            output: FileRef(holder: "box", url: URL(fileURLWithPath: "/x"), secret: ""),
+            result: EncodeResult(streams: [], layoutMatched: true, namesMatched: false)
+        )
+        #expect(done.state == .encoded)
+        #expect(done.result?.namesMatched == false)
     }
 
     @Test func aClaimWithNoRecipeFailsAtOnce() async throws {

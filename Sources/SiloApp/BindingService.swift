@@ -277,6 +277,7 @@ package struct BindingService: Sendable {
         let joined: JoinedMedia
         do {
             joined = try JoinedMedia(binding.segments, specs: specs)
+            try joined.check(binding.chapters)
         } catch {
             throw BadBinding(reason: error.description)
         }

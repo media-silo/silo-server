@@ -19,7 +19,7 @@ public struct Binding: Hashable, Sendable, Codable {
     public var alternative: String?
     /// The last container's features, mapped to streams of the joined media.
     public var tracks: [TrackMapping]
-    /// The chapter names the presentation will carry.
+    /// The names of the output's chapters, by their number among the joined media's, from one.
     public var chapters: [Chapter]
     public var segments: [Segment]
     public var createdAt: Date
@@ -123,6 +123,9 @@ public struct Application: Hashable, Sendable, Codable {
 public struct JoinedMedia: Hashable, Sendable {
     public var spec: InputSpec
     public var segments: [TimedSegment]
+    /// The segments' chapters, each where it falls in the joined media and titled as its source titles
+    /// it. A chapter's number, by which a binding names it, is its place here from one.
+    public private(set) var chapters: [OutputChapter]
 
     /// One of a binding's segments placed in seconds: from `start`, to `end` or the source's end when
     /// that is unknown.
@@ -151,6 +154,15 @@ public struct JoinedMedia: Hashable, Sendable {
         guard !segments.isEmpty else { throw .noSegments }
         var timed: [TimedSegment] = []
         var first: InputSpec?
+        var chapters: [OutputChapter] = []
+        // Where the next segment falls, until one's end is not known: nothing after it can be placed.
+        var offset: Double? = 0
+        /// Adds a segment's chapters, moved from its place in its source to its place in the whole.
+        func add(_ inside: [InputSpec.Chapter], of segment: TimedSegment) {
+            guard let from = offset else { return }
+            chapters += inside.map { OutputChapter(start: from + $0.start - segment.start, title: $0.title) }
+            offset = segment.end.map { from + $0 - segment.start }
+        }
         for (position, segment) in segments.enumerated() {
             guard let spec = specs[segment.source] else { throw .unknownSource(segment.source) }
             if let first {
@@ -159,7 +171,9 @@ public struct JoinedMedia: Hashable, Sendable {
                 first = spec
             }
             guard let span = segment.chapters else {
-                timed.append(TimedSegment(source: segment.source, start: 0, end: spec.duration, isWhole: true))
+                let whole = TimedSegment(source: segment.source, start: 0, end: spec.duration, isWhole: true)
+                timed.append(whole)
+                add(spec.chapters, of: whole)
                 continue
             }
             guard span.to >= span.from else {
@@ -172,17 +186,47 @@ public struct JoinedMedia: Hashable, Sendable {
                 throw .unknownChapter(source: segment.source, chapter: span.to)
             }
             let after = spec.chapters.first { $0.index > span.to }
-            timed.append(
-                TimedSegment(
-                    source: segment.source,
-                    start: start.start,
-                    end: after?.start ?? spec.duration,
-                    isWhole: false
-                )
+            let part = TimedSegment(
+                source: segment.source,
+                start: start.start,
+                end: after?.start ?? spec.duration,
+                isWhole: false
             )
+            timed.append(part)
+            add(spec.chapters.filter { $0.index >= span.from && $0.index <= span.to }, of: part)
+        }
+        for position in chapters.indices {
+            chapters[position].end = position + 1 < chapters.count ? chapters[position + 1].start : offset
         }
         self.spec = first!
         self.segments = timed
+        self.chapters = chapters
+    }
+
+    /// Whether the joined media is one source, uncut, so that its file's own chapters are its chapters.
+    public var isOneWholeSource: Bool { segments.count == 1 && segments[0].isWhole }
+
+    /// Refuses names that cannot be the chapters': one for a chapter there is not, a second for one, or
+    /// an empty one.
+    public func check(_ names: [Chapter]) throws(BindingError) {
+        var named: Set<Int> = []
+        for name in names {
+            guard chapters.indices.contains(name.index - 1) else {
+                throw .noChapterToName(name.index, of: chapters.count)
+            }
+            guard named.insert(name.index).inserted else { throw .chapterNamedTwice(name.index) }
+            guard !name.title.allSatisfy(\.isWhitespace) else { throw .emptyChapterName(name.index) }
+        }
+    }
+
+    /// The chapters, with a binding's names in place of the sources' titles. A name for a chapter there
+    /// is not, which only a binding made before names were checked has, is left out.
+    public func chapters(named names: [Chapter]) -> [OutputChapter] {
+        var chapters = chapters
+        for name in names where chapters.indices.contains(name.index - 1) {
+            chapters[name.index - 1].title = name.title
+        }
+        return chapters
     }
 
     /// Segments are joined as the concat demuxer joins them, so a stream's index must mean the same
@@ -205,12 +249,29 @@ public struct JoinedMedia: Hashable, Sendable {
     }
 }
 
+/// A chapter of an encode's output: where it starts and ends in it, in seconds, with no end when that
+/// is not known, and its title when it has one.
+public struct OutputChapter: Hashable, Sendable, Codable {
+    public var start: Double
+    public var end: Double?
+    public var title: String?
+
+    public init(start: Double, end: Double? = nil, title: String? = nil) {
+        self.start = start
+        self.end = end
+        self.title = title
+    }
+}
+
 public enum BindingError: Error, Hashable, Sendable, CustomStringConvertible {
     case noSegments
     case unknownSource(String)
     case unknownChapter(source: String, chapter: Int)
     case spanBackwards(source: String, from: Int, to: Int)
     case layoutDiffers(segment: Int, stream: Int, first: String?, other: String?)
+    case noChapterToName(Int, of: Int)
+    case chapterNamedTwice(Int)
+    case emptyChapterName(Int)
 
     public var description: String {
         switch self {
@@ -221,6 +282,10 @@ public enum BindingError: Error, Hashable, Sendable, CustomStringConvertible {
             "the span of source \(source) runs backwards, from chapter \(from) to \(to)"
         case .layoutDiffers(let segment, let stream, let first, let other):
             "segments cannot be joined: segment \(segment)'s stream \(stream) is \(other ?? "missing"), where segment 1's is \(first ?? "missing")"
+        case .noChapterToName(let chapter, let count):
+            "chapter \(chapter) is named, which the joined media does not have; it has \(count)"
+        case .chapterNamedTwice(let chapter): "chapter \(chapter) is named twice"
+        case .emptyChapterName(let chapter): "chapter \(chapter) is given an empty name"
         }
     }
 }
