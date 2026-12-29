@@ -55,7 +55,10 @@ struct RulesetsPane: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     }
-                    .tag(summary == nil ? nil : Item.ruleset(name))
+                    // The tag is an `Item`, never an `Item?`: the list matches a tag by its type, and
+                    // would refuse to select any row tagged with an optional.
+                    .tag(Item.ruleset(name))
+                    .selectionDisabled(summary == nil)
                     ForEach((model.drafts[silo.id] ?? []).filter { $0.ruleset == name }) { draft in
                         DraftRow(draft: draft, behind: draft.isBehind(in: model.rulesets[silo.id] ?? []))
                             .tag(Item.draft(draft.id))
