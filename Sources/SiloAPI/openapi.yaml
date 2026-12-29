@@ -1249,7 +1249,7 @@ paths:
                 items:
                   $ref: "#/components/schemas/Recipe"
         "400":
-          description: An input spec is refused, or the specs cannot be joined.
+          description: An input spec or the original language is refused, or the specs cannot be joined.
           content:
             application/json:
               schema:
@@ -1270,7 +1270,7 @@ paths:
       description: >
         Checks the binding whole and keeps it, or keeps nothing. A binding that says what one the
         silo holds says — its library, its item's container and the item, its alternative, segments,
-        feature map and chapter names — is that binding, answered 200 with nothing kept, whatever
+        feature map, chapter names and original language — is that binding, answered 200 with nothing kept, whatever
         copies of its lineage's documents it carries; so a binding sent again is answered with the
         one the first made. A binding names no ruleset; applying one is its own operation. Operator
         only.
@@ -2875,6 +2875,11 @@ components:
             Names for the chapters of the joined media, by number from one across its segments.
           items:
             $ref: "#/components/schemas/Chapter"
+        originalLanguage:
+          type: string
+          description: >
+            The language the title was made in, as a BCP 47 tag in canonical form, such as en or ja.
+            None is assumed when it is absent.
         segments:
           type: array
           items:
@@ -2920,6 +2925,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Chapter"
+        originalLanguage:
+          type: string
         segments:
           type: array
           items:
@@ -4243,6 +4250,9 @@ components:
           description: >-
             Whether the item is an extra, held in its container's extras rather than a sequence, as
             a binding's lineage would say. Absent when left out.
+        originalLanguage:
+          type: string
+          description: The language the title was made in, as a binding gives it.
         roles:
           type: array
           description: The role each audio stream a feature map names takes from its feature.
@@ -4337,6 +4347,9 @@ components:
           enum: [main, commentary, isolatedMusic, descriptive, other]
         core:
           type: boolean
+        original:
+          type: boolean
+          description: Whether the stream is in its title's original language; absent when either is unknown.
         title:
           type: string
 

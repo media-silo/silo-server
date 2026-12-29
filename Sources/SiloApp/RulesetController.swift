@@ -146,6 +146,7 @@ package struct RulesetController {
         for role in body.roles ?? [] {
             roles[role.audio] = AudioRole(rawValue: role.role.rawValue)
         }
+        let originalLanguage = try BadBinding.originalLanguage(body.originalLanguage)
         let mappings: [TrackMapping] = try Mapping.transcode(body.mappings ?? [])
         return try ruleset.outputs.map { output in
             let facts = SourceFacts(
@@ -154,7 +155,8 @@ package struct RulesetController {
                 kind: body.kind.flatMap(EntryType.init(rawValue:)),
                 extra: body.extra,
                 profile: output.profile,
-                duration: joined.duration
+                duration: joined.duration,
+                originalLanguage: originalLanguage
             )
             do {
                 return try Mapping.transcode(try RecipeResolver.resolve(facts, with: ruleset, mappings: mappings))

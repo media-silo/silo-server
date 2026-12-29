@@ -23,14 +23,14 @@ Documentation: [README](../../../README.md).
 `POST /v1/bindings`, behind the [ingest gate](../node-discovery/spec.md), SHALL take a binding: the
 library, the item's container lineage as repository documents, the item, and its optional alternative; the feature map,
 mapping the last container's features to streams by kind and index from one among streams of the
-kind; the chapter names the presentation will carry; and one or more segments, each a source's id and optionally a span of its chapters,
+kind; the chapter names the presentation will carry; optionally the language its title was made in; and one or more segments, each a source's id and optionally a span of its chapters,
 `from` and `to` inclusive. A binding SHALL name no ruleset: applying one is its own operation, as
 [recipes](../recipes/spec.md) describes, and making a binding SHALL resolve nothing. The silo SHALL
 mint the binding's id, a lowercased UUID that is also the binding's id in the shared store should it
 be contributed, keep the binding as one JSON file under its state directory, answer 201 with it, and
 never change a binding once made. A binding that says what a binding the silo holds says — its
 library; its item, as the id of the item's container and the item's id; its alternative; its segments,
-in order, each a source and a span; its feature map; and its chapter names — SHALL be that binding,
+in order, each a source and a span; its feature map; its chapter names; and its original language — SHALL be that binding,
 answered 200 with nothing stored, whatever copies of its lineage's documents it carries, since the
 silo reads the lineage from the library whenever it resolves or checks the binding. What the sidecar
 records of where a presentation came from is derived from the binding — its id and its segments'
@@ -157,3 +157,27 @@ does not name keeps its source's title.
 - **THEN** the joined media has eighteen chapters, the eleventh starting at 3600 seconds
 
 Pinned by: `Tests/SiloKitTests/BindingTests.swift` (`theJoinedMediaHasItsSegmentsChaptersNumberedFromOne`, `chaptersAreNamedByTheirNumberInTheJoinedMedia`).
+
+### Requirement: A binding may say its title's original language
+A binding MAY carry `originalLanguage`, the language its title was made in, as a BCP 47 tag in canonical form,
+as an input spec's languages are. A tag that is not well formed or not canonical SHALL be refused with 400,
+naming it, and nothing stored. The language SHALL be part of what the binding says, so that two bindings
+differing only in it are two bindings. The silo SHALL assume no language for a binding that carries none,
+as a binding made before the field was carries none.
+
+#### Scenario: a Japanese series
+- **WHEN** an episode is bound with `originalLanguage` `ja`
+- **THEN** the binding is made, and is read back with `ja`
+
+#### Scenario: a language corrected
+- **WHEN** a binding is made with `originalLanguage` `en`, and sent again with `ja`
+- **THEN** each is a binding of its own
+
+#### Scenario: a tag that is not canonical
+- **WHEN** a binding is sent with `originalLanguage` `jpn`
+- **THEN** it is refused with 400, naming `jpn`, and nothing is stored
+
+Pinned by: `Tests/SiloTests/ServerTests.swift` (`theOriginalLanguageTellsADubFromAnOriginal`),
+`Tests/SiloTests/RepeatTests.swift` (`aBindingSentAgainIsTheBindingThereIs`, for a corrected language),
+`Tests/SiloKitTests/BindingTests.swift` (`aBindingsOriginalLanguageIsPartOfItsRecord`), `Tests/SiloKitTests/InputSpecTests.swift`
+(`aTagGivenAsCanonicalIsRefusedWhenItIsNot`).

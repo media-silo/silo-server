@@ -53,6 +53,13 @@ struct Encode: AsyncParsableCommand {
     )
     var music: [Int] = []
 
+    @Option(
+        name: .customLong("original-language"),
+        help: "The language the title was made in, as a BCP 47 tag: en, ja…; tells an original from a dub.",
+        transform: { try LanguageTag(canonical: $0) }
+    )
+    var originalLanguage: LanguageTag?
+
     @Flag(name: .customLong("dry-run"), help: "Resolve and show the recipe; encode nothing.")
     var dryRun = false
 
@@ -117,7 +124,8 @@ struct Encode: AsyncParsableCommand {
             roles: roles,
             kind: kind.flatMap(EntryType.init(rawValue:)),
             extra: extra,
-            profile: made.profile
+            profile: made.profile,
+            originalLanguage: originalLanguage
         )
 
         let recipe: Recipe

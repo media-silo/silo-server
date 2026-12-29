@@ -13,4 +13,4 @@ SHALL derive each audio stream's `original` as applying the ruleset to a binding
 - **THEN** the rule decides the second stream and not the first, and posted without the language it decides
   neither
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloTests/ServerTests.swift` (`theOriginalLanguageTellsADubFromAnOriginal`).

@@ -21,6 +21,8 @@ public struct Binding: Hashable, Sendable, Codable {
     public var tracks: [TrackMapping]
     /// The names of the output's chapters, by their number among the joined media's, from one.
     public var chapters: [Chapter]
+    /// The language the title was made in. Nil when nothing says, and then none is assumed.
+    public var originalLanguage: LanguageTag?
     public var segments: [Segment]
     public var createdAt: Date
 
@@ -32,6 +34,7 @@ public struct Binding: Hashable, Sendable, Codable {
         alternative: String? = nil,
         tracks: [TrackMapping] = [],
         chapters: [Chapter] = [],
+        originalLanguage: LanguageTag? = nil,
         segments: [Segment],
         createdAt: Date = .now
     ) {
@@ -42,6 +45,7 @@ public struct Binding: Hashable, Sendable, Codable {
         self.alternative = alternative
         self.tracks = tracks
         self.chapters = chapters
+        self.originalLanguage = originalLanguage
         self.segments = segments
         self.createdAt = createdAt
     }
@@ -73,12 +77,13 @@ public struct Binding: Hashable, Sendable, Codable {
 extension Binding {
     /// Whether this says what another says, and so is that binding: its library; its item, as the
     /// item's container's id and the item's id; its alternative; its segments, in order; its feature
-    /// map; and its chapter names. The copies of the lineage's documents are not compared, since the
+    /// map; its chapter names; and its original language. The copies of the lineage's documents are not compared, since the
     /// silo reads the lineage from the library whenever it resolves or checks a binding, so a newer
     /// copy does not make another entry.
     public func says(whatIsSaidBy other: Binding) -> Bool {
         library == other.library && item == other.item && alternative == other.alternative
             && segments == other.segments && tracks == other.tracks && chapters == other.chapters
+            && originalLanguage == other.originalLanguage
             && itemContainer != nil && itemContainer == other.itemContainer
     }
 
@@ -295,7 +300,7 @@ public enum BindingError: Error, Hashable, Sendable, CustomStringConvertible {
 extension SourceFacts {
     /// The facts a rule tests, derived in one place from what a producer observed, what the binding
     /// knows of the entry — its kind, whether it is an extra, and the role each mapped audio stream
-    /// takes from its feature — and the output being made. `Ingestion.md`: observed by the producer,
+    /// takes from its feature, and the language its title was made in — and the output being made. `Ingestion.md`: observed by the producer,
     /// derived by the silo.
     public init(
         input spec: InputSpec,
@@ -303,7 +308,8 @@ extension SourceFacts {
         kind: EntryType? = nil,
         extra: Bool? = nil,
         profile: String? = nil,
-        duration: Double? = nil
+        duration: Double? = nil,
+        originalLanguage: LanguageTag? = nil
     ) {
         var hints = spec.notes.map { FactHint(stream: $0.stream, text: $0.text) }
 
@@ -342,6 +348,7 @@ extension SourceFacts {
                 region: stream.language?.region,
                 role: role,
                 core: stream.coreOf != nil,
+                original: AudioFacts.isOriginal(stream.language, of: originalLanguage),
                 title: stream.title
             )
         }

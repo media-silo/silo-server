@@ -13,4 +13,4 @@ a dub without naming a language. Proposal: [0029-default-audio](../../../Proposa
 - The dry run and `silo-ctl encode` take the original language too.
 
 ## Impact
-- Modified: rulesets. Added to: bindings, recipes, read-api, encoding.
+- Modified: rulesets, bindings. Added to: bindings, recipes, read-api, encoding.

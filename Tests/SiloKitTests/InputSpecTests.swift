@@ -196,4 +196,11 @@ struct InputSpecTests {
         #expect(tag?.script == "Hant")
         #expect(tag?.region == "TW")
     }
+
+    @Test func aTagGivenAsCanonicalIsRefusedWhenItIsNot() throws {
+        #expect(try LanguageTag(canonical: "en-GB").description == "en-GB")
+        #expect(throws: LanguageTagError.notCanonical("jpn", canonical: "ja")) { try LanguageTag(canonical: "jpn") }
+        #expect(throws: LanguageTagError.notATag("Japanese")) { try LanguageTag(canonical: "Japanese") }
+        #expect(throws: LanguageTagError.unknown) { try LanguageTag(canonical: "und") }
+    }
 }
