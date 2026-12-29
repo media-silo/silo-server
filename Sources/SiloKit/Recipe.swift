@@ -16,10 +16,10 @@ public struct Recipe: Hashable, Sendable, Codable {
     public var decisions: [StreamDecision]
     public var output: OutputPolicy
     public var layout: OutputLayout
-    /// The source audio stream, from one, that is the output's default. Nil when the output does not ask
-    /// for one or no stream could be chosen, and then the source's flags stand.
+    /// The source audio stream, from one, that is the output's default: the one an entry's rules name, or
+    /// the one the output asks for. Nil when neither chooses one, and then the source's flags stand.
     public var defaultAudio: Int?
-    /// A feature mapped to a stream the recipe drops, and anything else worth a person's eye
+    /// A feature mapped to a stream the recipe drops, a default it cannot have, and anything else worth a person's eye
     /// before the encode starts. Not errors: a mobile presentation without the isolated score
     /// is a reasonable thing to make.
     public var warnings: [String]
