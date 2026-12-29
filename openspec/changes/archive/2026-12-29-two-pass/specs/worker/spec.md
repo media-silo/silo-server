@@ -17,7 +17,7 @@ whose source the claimant holds — is the silo's to decide, per [jobs](../jobs/
 
 Pinned by: `Tests/SiloTests/JobTests.swift` (`theEmbeddedNodeEncodesAndTheSiloPlaces`, for the
 true-then-false shape of a pass). The found-once memoisation is pinned by nothing yet.
-Offering `two-pass` is pinned by nothing yet.
+`Tests/SiloTests/JobTests.swift` (`twoPassesAreOneJobOfANodeThatOffersThem`), for offering `two-pass`.
 
 ### Requirement: The recipe becomes one encode in the work folder
 A claimed job whose answer carries no recipe SHALL fail at once, with
@@ -36,7 +36,7 @@ recorded duration, never above 1.
 Pinned by: `Tests/SiloTests/JobTests.swift` (`theEmbeddedNodeEncodesAndTheSiloPlaces`, which
 asserts the `<job id>.mkv` name; `aSpanOfOneHeldSourceAndAWholeFetchedOneAreEncodedAsOneInput`, for
 the concat input; `aClaimWithNoRecipeFailsAtOnce`, for the not-ready arm).
-Two passes are pinned by nothing yet.
+`Tests/SiloTests/JobTests.swift` (`twoPassesAreOneJobOfANodeThatOffersThem`), for two passes.
 
 ## ADDED Requirements
 
@@ -55,4 +55,6 @@ and speed are the running pass's. A cancel, or a first pass that fails, SHALL st
 - **WHEN** a job is cancelled while its first pass runs
 - **THEN** ffmpeg is terminated, no second pass is started, and the statistics folder is gone
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloTests/JobTests.swift` (`twoPassesAreOneJobOfANodeThatOffersThem`,
+`aCancelInTheFirstPassStartsNoSecond`), `Tests/EncoderTests/ArgumentsTests.swift` (`eachPassIsAnEqualPartOfTheEncode`),
+`Tests/EncoderTests/IntegrationTests.swift` (`twoPassesMeasureAndThenEncode`, for progress over a real encode).

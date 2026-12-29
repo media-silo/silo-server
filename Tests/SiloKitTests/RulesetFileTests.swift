@@ -269,4 +269,49 @@ struct RulesetFileTests {
         #expect(RulesetFileError.outputMadeTwice(profile: "mobile").description == "the profile mobile is made twice")
         #expect(RulesetFileError.outputMadeTwice(profile: nil).description == "the unqualified output is made twice")
     }
+
+    @Test func aVideoEncodeMayTakeTwoPasses() throws {
+        let xml = #"""
+            <ruleset format="1" name="t"><video id="film">\#
+            <encode codec="libx265" preset="fast" bitrate="15000k" passes="2"/></video></ruleset>
+            """#
+        let ruleset = try RulesetFile.ruleset(from: Data(xml.utf8))
+        let settings = EncodeSettings(codec: "libx265", preset: "fast", bitrate: "15000k", passes: .two)
+        #expect(ruleset.rules.map(\.action) == [.encode(settings)])
+        #expect(try RulesetFile.ruleset(from: RulesetFile.data(for: ruleset)) == ruleset, "and it survives the file")
+        #expect(
+            try JSONDecoder().decode(EncodeSettings.self, from: JSONEncoder().encode(settings)) == settings,
+            "and a recipe's JSON"
+        )
+        let stored = #"{"codec":"libx265","bitrate":"15000k","filters":[],"options":{}}"#
+        #expect(try JSONDecoder().decode(EncodeSettings.self, from: Data(stored.utf8)).passes == nil)
+    }
+
+    /// Two passes are refused where they cannot be made, not left for `ffmpeg`, which may take what it
+    /// then ignores.
+    @Test(arguments: [
+        (
+            "video", #"codec="libx265" bitrate="8M" passes="3""#,
+            #"<encode passes="3"> is not a value this reader accepts"#
+        ),
+        (
+            "video", #"codec="libx265" bitrate="8M" passes="1""#,
+            #"<encode passes="1"> is not a value this reader accepts"#
+        ),
+        ("audio", #"codec="aac" bitrate="160k" passes="2""#, "rule film: only a video encode takes two passes"),
+        (
+            "video", #"codec="libx265" crf="20" passes="2""#,
+            "rule film: two passes aim at a bitrate, and take no crf"
+        ),
+        ("video", #"codec="libx265" passes="2""#, "rule film: two passes need a bitrate"),
+        (
+            "video", #"codec="hevc_videotoolbox" bitrate="8000k" passes="2""#,
+            "rule film: two passes are made with libx264 or libx265, not hevc_videotoolbox"
+        ),
+    ])
+    func twoPassesThatCannotBeMadeAreRefused(scope: String, encode: String, refusal: String) {
+        let xml = #"<ruleset format="1" name="t"><\#(scope) id="film"><encode \#(encode)/></\#(scope)></ruleset>"#
+        let refused = #expect(throws: RulesetFileError.self) { try RulesetFile.ruleset(from: Data(xml.utf8)) }
+        #expect(refused?.description == refusal)
+    }
 }

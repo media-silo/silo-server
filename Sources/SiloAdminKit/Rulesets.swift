@@ -38,6 +38,7 @@ extension Action {
             (["encode", settings.codec]
                 + [
                     settings.preset, settings.crf.map { "crf \($0)" }, settings.bitrate,
+                    settings.passes.map { "\($0.rawValue) passes" },
                     settings.channels.map { "\($0)ch" }, settings.pixelFormat,
                 ].compactMap { $0 }).joined(separator: " ")
         }

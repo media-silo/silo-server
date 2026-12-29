@@ -61,8 +61,8 @@ Pinned by: `Tests/SiloTests/JobTests.swift` (`theEmbeddedNodeEncodesAndTheSiloPl
 arm is pinned by nothing yet.
 
 ### Requirement: A claim offers the node's encoders, found once
-The worker SHALL learn its capabilities — the encoders its `ffmpeg` reports — the first time it
-claims, and SHALL offer that same set with every claim after. Over HTTP the claim SHALL be
+The worker SHALL learn its capabilities — the encoders its `ffmpeg` reports, and `two-pass`, which says that
+it runs an encode of two passes — the first time it claims, and SHALL offer that same set with every claim after. Over HTTP the claim SHALL be
 `POST /v1/jobs/claim` with the node's id and the capabilities sorted. A claim that answers no job
 SHALL mean exactly that: the loop waits and asks again. Which job a claim picks — preferring one
 whose source the claimant holds — is the silo's to decide, per [jobs](../jobs/spec.md).
@@ -74,6 +74,7 @@ whose source the claimant holds — is the silo's to decide, per [jobs](../jobs/
 
 Pinned by: `Tests/SiloTests/JobTests.swift` (`theEmbeddedNodeEncodesAndTheSiloPlaces`, for the
 true-then-false shape of a pass). The found-once memoisation is pinned by nothing yet.
+`Tests/SiloTests/JobTests.swift` (`twoPassesAreOneJobOfANodeThatOffersThem`), for offering `two-pass`.
 
 ### Requirement: The loop polls every few seconds and rides out its errors
 The loop SHALL run until it is cancelled: after a pass that found no work, and after any thrown
@@ -137,7 +138,8 @@ A claimed job whose answer carries no recipe SHALL fail at once, with
 `job <id> has no recipe to run`. Otherwise the worker SHALL clear any stale output and encode the
 job's segments — one whole segment as its file, several or a span as one concat input, as
 [encoding](../encoding/spec.md) describes — to `<job id>.<the recipe's output extension>` in the
-work folder, run with the one argument list the recipe spells for that input and output; ffmpeg's
+work folder, run with the argument list the recipe spells for that input and output, or, for an encode of
+two passes, with its two in order; ffmpeg's
 own progress SHALL become the job's progress, the fraction the seconds done over the recipe's
 recorded duration, never above 1.
 
@@ -148,6 +150,7 @@ recorded duration, never above 1.
 Pinned by: `Tests/SiloTests/JobTests.swift` (`theEmbeddedNodeEncodesAndTheSiloPlaces`, which
 asserts the `<job id>.mkv` name; `aSpanOfOneHeldSourceAndAWholeFetchedOneAreEncodedAsOneInput`, for
 the concat input; `aClaimWithNoRecipeFailsAtOnce`, for the not-ready arm).
+`Tests/SiloTests/JobTests.swift` (`twoPassesAreOneJobOfANodeThatOffersThem`), for two passes.
 
 ### Requirement: Progress doubles as heartbeat, and the answer carries the cancel
 While an encode runs the worker SHALL report the latest progress every progress interval — five
@@ -289,3 +292,22 @@ does not know of them.
 - **THEN** the job is `encoded`, and its result says the names did not match
 
 Pinned by: `Tests/SiloTests/JobTests.swift` (`aSpanOfOneHeldSourceAndAWholeFetchedOneAreEncodedAsOneInput`, `namesThatDidNotArriveAreReportedAndFailNothing`, which measures the comparison and the job apart, not a worker whose names went astray).
+
+### Requirement: Two passes are one encode
+A worker running an encode of two passes SHALL keep the statistics in the folder `<job id>.passes` in the work
+folder, clearing any there before the first pass and removing the folder when the job ends, whether it is
+encoded, fails or is cancelled. The job's progress SHALL count both passes as halves of the encode: its
+fraction reaches one half as the first pass ends and does not go back as the second starts, while its seconds
+and speed are the running pass's. A cancel, or a first pass that fails, SHALL start no second pass.
+
+#### Scenario: halfway
+- **WHEN** the second pass of an encode is half done
+- **THEN** the job's progress is three quarters
+
+#### Scenario: cancelled in the first pass
+- **WHEN** a job is cancelled while its first pass runs
+- **THEN** ffmpeg is terminated, no second pass is started, and the statistics folder is gone
+
+Pinned by: `Tests/SiloTests/JobTests.swift` (`twoPassesAreOneJobOfANodeThatOffersThem`,
+`aCancelInTheFirstPassStartsNoSecond`), `Tests/EncoderTests/ArgumentsTests.swift` (`eachPassIsAnEqualPartOfTheEncode`),
+`Tests/EncoderTests/IntegrationTests.swift` (`twoPassesMeasureAndThenEncode`, for progress over a real encode).

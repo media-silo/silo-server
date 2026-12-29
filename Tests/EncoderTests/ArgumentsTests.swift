@@ -226,4 +226,106 @@ struct ArgumentsTests {
         #expect(splitter.append(Data("tail".utf8)) == [])
         #expect(splitter.finish() == ["tail"])
     }
+
+    /// The episode's video in two passes, its main mix as FLAC and everything else dropped.
+    static func twoPasses(_ codec: String, options: [String: String] = [:]) throws -> Recipe {
+        try RecipeResolver.resolve(
+            episode,
+            with: Ruleset(
+                name: "two",
+                rules: [
+                    Rule(
+                        scope: .video,
+                        action: .encode(
+                            EncodeSettings(
+                                codec: codec,
+                                preset: "fast",
+                                bitrate: "15000k",
+                                passes: .two,
+                                filters: [.custom("crop=1440:1080:240:0")],
+                                options: options
+                            )
+                        )
+                    ),
+                    Rule(
+                        scope: .audio,
+                        conditions: [Condition(.audioLossless, .equal("true"))],
+                        action: .encode(EncodeSettings(codec: "flac"))
+                    ),
+                    Rule(scope: .audio, action: .drop),
+                    Rule(scope: .subtitle, action: .drop),
+                ]
+            )
+        )
+    }
+
+    @Test func twoPassesAreTwoArgumentLists() throws {
+        let input = EncodeInput.file(URL(fileURLWithPath: "/in/t00.mkv"))
+        let output = URL(fileURLWithPath: "/out/One.mkv")
+        let statistics = URL(fileURLWithPath: "/work/a:b/stats")
+        let start = [
+            "-y", "-nostdin", "-hide_banner", "-loglevel", "error", "-progress", "pipe:1", "-nostats",
+            "-i", "/in/t00.mkv",
+        ]
+        let settings = ["-preset:v:0", "fast", "-b:v:0", "15000k", "-filter:v:0", "crop=1440:1080:240:0"]
+
+        let x265 = try Self.twoPasses("libx265", options: ["x265-params": "aq-mode=3"])
+        #expect(x265.requirements == ["libx265", "flac", "two-pass"])
+        let parameters = #"aq-mode=3:slow-firstpass=1:stats=/work/a\:b/stats:pass="#
+        let passes = try x265.ffmpegPasses(
+            input: input,
+            chapters: URL(fileURLWithPath: "/work/j.chapters"),
+            output: output,
+            statistics: statistics
+        )
+        #expect(
+            passes == [
+                start + ["-map", "0:0", "-c:v:0", "libx265"] + settings
+                    + ["-x265-params:v:0", parameters + "1", "-f", "null", "-"],
+                start + [
+                    "-f", "ffmetadata", "-i", "/work/j.chapters", "-map", "0:0", "-map", "0:1", "-c:v:0", "libx265",
+                ]
+                    + settings + ["-x265-params:v:0", parameters + "2", "-c:a:0", "flac"]
+                    + ["-map_metadata", "0", "-map_chapters", "1", "-f", "matroska", "/out/One.mkv"],
+            ]
+        )
+
+        let x264 = try Self.twoPasses("libx264").ffmpegPasses(input: input, output: output, statistics: statistics)
+        #expect(
+            x264 == [
+                start + ["-map", "0:0", "-c:v:0", "libx264"] + settings
+                    + ["-fastfirstpass:v:0", "0", "-pass:v:0", "1", "-passlogfile:v:0", "/work/a:b/stats"]
+                    + ["-f", "null", "-"],
+                start + ["-map", "0:0", "-map", "0:1", "-c:v:0", "libx264"] + settings
+                    + ["-pass:v:0", "2", "-passlogfile:v:0", "/work/a:b/stats", "-c:a:0", "flac"]
+                    + ["-map_metadata", "0", "-map_chapters", "0", "-f", "matroska", "/out/One.mkv"],
+            ]
+        )
+
+        let one = try RecipeResolver.resolve(Self.episode, with: Self.household)
+        #expect(
+            try one.ffmpegPasses(input: input, output: output, statistics: statistics)
+                == [one.ffmpegArguments(input: input, output: output)],
+            "a recipe of one pass gives its one list"
+        )
+        #expect(!one.requirements.contains("two-pass"))
+
+        let unknown = try Self.twoPasses("libsvtav1")
+        #expect(throws: TwoPassError(codec: "libsvtav1"), "a recipe from a silo that knows more is not made in one") {
+            try unknown.ffmpegPasses(input: input, output: output, statistics: statistics)
+        }
+    }
+
+    @Test func eachPassIsAnEqualPartOfTheEncode() {
+        func fraction(_ seconds: Double?, pass done: Int, of count: Int, duration: Double? = 10) -> Double? {
+            EncodeProgress(seconds: seconds).fraction(ofPass: done, of: count, duration: duration)
+        }
+        #expect(fraction(5, pass: 0, of: 1) == 0.5)
+        #expect(fraction(11, pass: 0, of: 1) == 1, "never above 1")
+        #expect(fraction(10, pass: 0, of: 2) == 0.5, "halfway as the first ends")
+        #expect(fraction(nil, pass: 1, of: 2) == 0.5, "and still, until the second says how far it is")
+        #expect(fraction(5, pass: 1, of: 2) == 0.75)
+        #expect(fraction(nil, pass: 0, of: 2) == nil)
+        #expect(fraction(5, pass: 1, of: 2, duration: nil) == nil)
+    }
 }

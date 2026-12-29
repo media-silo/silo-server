@@ -104,4 +104,19 @@ struct RuleSentencesTests {
         #expect(Scope.audio.settings(forCodec: "pcm_s24le") == [.channels])
         #expect(Scope.subtitle.settings(forCodec: "subrip").isEmpty)
     }
+
+    @Test func twoPassesAreOfferedWhereTheReaderTakesThem() {
+        #expect(Scope.video.offersTwoPasses(forCodec: "hevc", bitrate: "15M", crf: ""))
+        #expect(Scope.video.offersTwoPasses(forCodec: "libx264", bitrate: "8M", crf: ""), "an encoder by its own name")
+        #expect(!Scope.video.offersTwoPasses(forCodec: "hevc", bitrate: "", crf: ""), "no bitrate to aim at")
+        #expect(!Scope.video.offersTwoPasses(forCodec: "hevc", bitrate: "15M", crf: "20"))
+        #expect(!Scope.video.offersTwoPasses(forCodec: "av1", bitrate: "8M", crf: ""))
+        #expect(!Scope.audio.offersTwoPasses(forCodec: "aac", bitrate: "160k", crf: ""))
+        let action = Action.encode(EncodeSettings(codec: "libx265", bitrate: "15M", passes: .two))
+        #expect(
+            action.clauses(lead: "ALWAYS", in: .video).map(\.text)
+                == ["encode", "codec is hevc", "bitrate is 15M", "passes is 2"]
+        )
+        #expect(action.summary == "encode libx265 15M 2 passes")
+    }
 }

@@ -445,8 +445,10 @@ extra types, offered beside a field that takes any; a `one of` SHALL take each v
 drop, or an encode with its settings as fields, its codec offered by the name a condition on the codec
 uses, written as the encoder `ffmpeg` lists for it, and a new encode starting with a codec of the
 rule's scope. An encode SHALL offer only the settings its codec takes — a video encode its preset,
-CRF, bitrate and pixel format, an audio encode its channels and, unless its codec is lossless, its
-bitrate, and a subtitle encode none — and SHALL write no other. Every change SHALL be made by splicing the draft's text, so the text view shows exactly
+CRF, bitrate and pixel format, and, when its encoder can take them and it has a bitrate and no CRF, two
+passes; an audio encode its channels and, unless its codec is lossless, its
+bitrate; and a subtitle encode none — and SHALL write no other, so that a change of codec, bitrate or CRF
+that rules two passes out removes them. Every change SHALL be made by splicing the draft's text, so the text view shows exactly
 what changed. While the text cannot be read, the form SHALL show the reader's refusal and make no
 change.
 
@@ -488,6 +490,10 @@ change.
 - **THEN** the form offers its bitrate and channels, then only its channels, and the document's
   encode carries no bitrate
 
+#### Scenario: two passes ruled out
+- **WHEN** a video encode with `libx265`, a bitrate and two passes has its bitrate cleared in the form
+- **THEN** the document's encode carries no `passes`, and the form does not offer it
+
 Pinned by: `Tests/SiloKitTests/RulesetTextTests.swift` (`aMoveLeavesEverythingElseAsItWas`, for the
 splice a drag makes, and `aFactOffersTheTestsAndValuesItTakes`, for what a condition offers), and
 `Tests/SiloAdminKitTests/RuleSentencesTests.swift` (`aRuleReadsAsIfAndThenWhere`,
@@ -495,6 +501,8 @@ splice a drag makes, and `aFactOffersTheTestsAndValuesItTakes`, for what a condi
 `anEncodeIsOfferedByCodecAndWritesItsEncoder`, `anEncodeTakesTheSettingsItsCodecHas` and
 `aKindIsOfferedFromTheTypesSmdKitNames`); the form itself is shell rendering, and the shell has
 no test target.
+`Tests/SiloAdminKitTests/RuleSentencesTests.swift` (`twoPassesAreOfferedWhereTheReaderTakesThem`), for
+when the form offers two passes; the form itself is pinned by nothing.
 
 ### Requirement: A branch's version is tried on chosen bindings, and each trial compared with what is placed
 From a version on a branch, SiloAdmin SHALL let the operator choose bindings to try it on, offering

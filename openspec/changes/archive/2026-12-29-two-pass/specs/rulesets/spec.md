@@ -29,4 +29,5 @@ these words, when:
 - **THEN** the ruleset is refused with
   `rule film: two passes are made with libx264 or libx265, not hevc_videotoolbox`
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloKitTests/RulesetFileTests.swift` (`aVideoEncodeMayTakeTwoPasses`,
+`twoPassesThatCannotBeMadeAreRefused`).

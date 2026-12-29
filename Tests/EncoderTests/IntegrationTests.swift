@@ -93,6 +93,80 @@ struct IntegrationTests {
         #expect(recipe.tracks(for: mappings) == [TrackMapping(feature: "commentary1", audio: 2)])
     }
 
+    /// `ffmpeg` takes each encoder's passes as they are spelled, from a folder whose name has everything
+    /// that needs escaping: the first pass leaves its statistics and no output, and the second makes a
+    /// video that one pass does not.
+    @Test(arguments: TwoPassEncoder.allCases)
+    func twoPassesMeasureAndThenEncode(encoder: TwoPassEncoder) async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("silo a:b's \\ \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sample = folder.appendingPathComponent("sample.mkv")
+        let ffmpeg = try FFmpeg()
+        try await ffmpeg.run([
+            "-y", "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "ultrafast", sample.path,
+        ])
+        let facts = SourceFacts(input: InputSpec(probe: try await FFprobe().probe(sample)))
+        func recipe(_ passes: EncodeSettings.Passes?) throws -> Recipe {
+            let settings = EncodeSettings(
+                codec: encoder.rawValue,
+                preset: "veryfast",
+                bitrate: "150k",
+                passes: passes,
+                options: encoder == .libx265 ? ["x265-params": "log-level=error"] : [:]
+            )
+            return try RecipeResolver.resolve(
+                facts,
+                with: Ruleset(name: "t", rules: [Rule(scope: .video, action: .encode(settings))])
+            )
+        }
+
+        let measured = folder.appendingPathComponent("measured", isDirectory: true)
+        try FileManager.default.createDirectory(at: measured, withIntermediateDirectories: true)
+        let twice = folder.appendingPathComponent("twice.mkv")
+        let once = folder.appendingPathComponent("once.mkv")
+        let passes = try recipe(.two).ffmpegPasses(
+            input: .file(sample),
+            output: twice,
+            statistics: measured.appendingPathComponent("statistics")
+        )
+        try #require(passes.count == 2)
+        try await ffmpeg.run(passes[0])
+        let left = try FileManager.default.contentsOfDirectory(atPath: measured.path)
+        let sizes = try left.map {
+            try FileManager.default.attributesOfItem(atPath: measured.appendingPathComponent($0).path)[.size] as? Int
+        }
+        #expect(!left.isEmpty)
+        #expect(sizes.allSatisfy { ($0 ?? 0) > 0 }, "statistics, and not the empty log of a pass ignored")
+        #expect(!FileManager.default.fileExists(atPath: twice.path))
+
+        try await ffmpeg.run(passes[1])
+        try await ffmpeg.run(recipe(nil).ffmpegArguments(input: sample, output: once))
+        #expect(try recipe(.two).verify(against: try await FFprobe().probe(twice), source: facts).isEmpty)
+        #expect(try await Self.videoDigest(of: twice, with: ffmpeg) != Self.videoDigest(of: once, with: ffmpeg))
+
+        let fractions = Mutex<[Double]>([])
+        try await ffmpeg.run(passes: passes, duration: facts.duration) { _, fraction in
+            if let fraction { fractions.withLock { $0.append(fraction) } }
+        }
+        let reported = fractions.withLock { $0 }
+        #expect(reported == reported.sorted(), "the second pass goes on from the first")
+        #expect(reported.contains { $0 <= 0.5 } && (reported.last ?? 0) > 0.5)
+    }
+
+    /// The MD5 of a file's video as it is encoded.
+    private static func videoDigest(of file: URL, with ffmpeg: FFmpeg) async throws -> String {
+        let digest = file.appendingPathExtension("md5")
+        try await ffmpeg.run([
+            "-y", "-nostdin", "-loglevel", "error", "-i", file.path, "-map", "0:v", "-c", "copy", "-f", "md5",
+            digest.path,
+        ])
+        return try String(contentsOf: digest, encoding: .utf8)
+    }
+
     @Test func aFailureCarriesWhatFFmpegSaid() async throws {
         let ffmpeg = try FFmpeg()
         await #expect(throws: ToolError.self) {

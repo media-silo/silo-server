@@ -33,6 +33,21 @@ public struct FFmpeg: Sendable {
         }
     }
 
+    /// Runs an encode's passes in order, reporting each step beside how much of the whole is done, every
+    /// pass an equal part of it: nil until that is known. A pass that fails, or a cancel, starts no more.
+    public func run(
+        passes: [[String]],
+        duration: Double?,
+        progress: @escaping @Sendable (EncodeProgress, _ fraction: Double?) -> Void
+    ) async throws {
+        for (done, arguments) in passes.enumerated() {
+            try Task.checkCancellation()
+            try await run(arguments) { report in
+                progress(report, report.fraction(ofPass: done, of: passes.count, duration: duration))
+            }
+        }
+    }
+
     /// The first line of `ffmpeg -version`: what a node reports as the build it runs.
     public func version() async throws -> String {
         let collected = OutputCollector()
@@ -92,6 +107,13 @@ public struct EncodeProgress: Hashable, Sendable {
         self.seconds = seconds
         self.speed = speed
         self.finished = finished
+    }
+
+    /// How much of an encode of `count` passes is done at this step of the pass after `done` others.
+    /// Until a later pass says how far it is, it is at its start, so the fraction does not go back.
+    func fraction(ofPass done: Int, of count: Int, duration: Double?) -> Double? {
+        guard let duration, duration > 0, let seconds = seconds ?? (done > 0 ? 0 : nil) else { return nil }
+        return (Double(done) + min(1, max(0, seconds / duration))) / Double(count)
     }
 }
 

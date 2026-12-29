@@ -48,13 +48,28 @@ public struct Recipe: Hashable, Sendable, Codable {
         }
     }
 
-    /// The encoders the recipe needs, by `ffmpeg`'s names: what a node has to have to claim it.
+    /// The encoders the recipe needs, by `ffmpeg`'s names.
     public var encoders: Set<String> {
         Set(
             decisions.compactMap { decision in
                 if case .encode(let settings) = decision.action { settings.codec } else { nil }
             }
         )
+    }
+
+    /// Whether the video is encoded in two passes.
+    public var takesTwoPasses: Bool {
+        if case .encode(let settings) = video?.action { settings.passes == .two } else { false }
+    }
+
+    /// What a node offers that can run an encode of two passes. A node older than two passes would
+    /// ignore them, so it must not be given one.
+    public static let twoPassCapability = "two-pass"
+
+    /// What a node has to offer to be given the recipe's job: its encoders, and two passes when it
+    /// takes them.
+    public var requirements: Set<String> {
+        takesTwoPasses ? encoders.union([Self.twoPassCapability]) : encoders
     }
 
     /// The binding's feature map, renumbered to the output: the commentary that was source

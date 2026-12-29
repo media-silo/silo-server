@@ -73,4 +73,5 @@ splice a drag makes, and `aFactOffersTheTestsAndValuesItTakes`, for what a condi
 `anEncodeIsOfferedByCodecAndWritesItsEncoder`, `anEncodeTakesTheSettingsItsCodecHas` and
 `aKindIsOfferedFromTheTypesSmdKitNames`); the form itself is shell rendering, and the shell has
 no test target.
-Two passes in the form are pinned by nothing yet.
+`Tests/SiloAdminKitTests/RuleSentencesTests.swift` (`twoPassesAreOfferedWhereTheReaderTakesThem`), for
+when the form offers two passes; the form itself is pinned by nothing.

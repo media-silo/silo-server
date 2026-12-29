@@ -118,6 +118,7 @@ public enum RulesetFile {
             element.set("preset", settings.preset)
             element.set("crf", settings.crf.map(String.init))
             element.set("bitrate", settings.bitrate)
+            element.set("passes", settings.passes.map { String($0.rawValue) })
             element.set("channels", settings.channels.map(String.init))
             element.set("pixelFormat", settings.pixelFormat)
             for filter in settings.filters {
@@ -267,7 +268,7 @@ public enum RulesetFile {
                 conditions.append(try condition(from: child, scope: scope, rule: label))
             case "copy", "drop", "encode":
                 guard action == nil else { throw RulesetFileError.multipleActions(rule: label) }
-                action = try Self.action(from: child)
+                action = try Self.action(from: child, scope: scope, rule: label)
             default:
                 throw RulesetFileError.unknownElement(child.name ?? "?")
             }
@@ -312,7 +313,7 @@ public enum RulesetFile {
         return value
     }
 
-    private static func action(from element: XMLElement) throws -> Action {
+    private static func action(from element: XMLElement, scope: Scope, rule: String) throws -> Action {
         switch element.name {
         case "copy":
             try element.knows()
@@ -321,11 +322,12 @@ public enum RulesetFile {
             try element.knows()
             return .drop
         default:
-            try element.knows("codec", "preset", "crf", "bitrate", "channels", "pixelFormat")
+            try element.knows("codec", "preset", "crf", "bitrate", "passes", "channels", "pixelFormat")
             var settings = EncodeSettings(codec: try element.required("codec"))
             settings.preset = element.attribute("preset")
             settings.crf = try element.optionalInteger("crf")
             settings.bitrate = element.attribute("bitrate")
+            settings.passes = try passes(from: element, of: settings, scope: scope, rule: rule)
             settings.channels = try element.optionalInteger("channels")
             settings.pixelFormat = element.attribute("pixelFormat")
             for case let child as XMLElement in element.children ?? [] {
@@ -338,6 +340,26 @@ public enum RulesetFile {
             }
             return .encode(settings)
         }
+    }
+
+    /// An encode's passes, refused where the silo cannot make them: `ffmpeg` may take what it then
+    /// ignores, so this is not left for it to judge. Read after the settings it depends on.
+    private static func passes(
+        from element: XMLElement,
+        of settings: EncodeSettings,
+        scope: Scope,
+        rule: String
+    ) throws -> EncodeSettings.Passes? {
+        guard let value = element.attribute("passes") else { return nil }
+        guard let passes = Int(value).flatMap(EncodeSettings.Passes.init(rawValue:)) else {
+            throw RulesetFileError.invalidValue(element: "encode", attribute: "passes", value: value)
+        }
+        func refusal(_ fault: RulesetFileError.TwoPassFault) -> RulesetFileError { .twoPasses(rule: rule, fault) }
+        guard scope == .video else { throw refusal(.notVideo) }
+        guard settings.crf == nil else { throw refusal(.constantQuality) }
+        guard settings.bitrate != nil else { throw refusal(.noBitrate) }
+        guard TwoPassEncoder(rawValue: settings.codec) != nil else { throw refusal(.encoder(settings.codec)) }
+        return passes
     }
 
     private static func filter(from element: XMLElement) throws -> Filter {
@@ -397,6 +419,25 @@ public enum RulesetFileError: Error, Equatable, CustomStringConvertible {
     case notAValueOf(fact: String, value: String)
     case scaleWithoutSize
     case emptyFilter
+    case twoPasses(rule: String, TwoPassFault)
+
+    /// Why an encode cannot take two passes.
+    public enum TwoPassFault: Equatable, Sendable, CustomStringConvertible {
+        case notVideo
+        case constantQuality
+        case noBitrate
+        case encoder(String)
+
+        public var description: String {
+            switch self {
+            case .notVideo: "only a video encode takes two passes"
+            case .constantQuality: "two passes aim at a bitrate, and take no crf"
+            case .noBitrate: "two passes need a bitrate"
+            case .encoder(let codec):
+                "two passes are made with \(TwoPassEncoder.allCases.map(\.rawValue).joined(separator: " or ")), not \(codec)"
+            }
+        }
+    }
 
     public var description: String {
         switch self {
@@ -426,6 +467,7 @@ public enum RulesetFileError: Error, Equatable, CustomStringConvertible {
             "\"\(value)\" is not a value \"\(fact)\" takes: \(FactKey(rawValue: fact)?.values?.joined(separator: ", ") ?? "")"
         case .scaleWithoutSize: "<scale> needs a width, a height or both"
         case .emptyFilter: "<filter> has no filter in it"
+        case .twoPasses(let rule, let fault): "rule \(rule): \(fault)"
         }
     }
 }
