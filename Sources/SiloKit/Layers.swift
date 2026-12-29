@@ -23,19 +23,35 @@ extension LayerSubject: CustomStringConvertible {
     }
 }
 
+/// What a version of a container's or a binding's rules says: its rules, and the default audio stream
+/// it names, when it names one.
+public struct LayerRules: Hashable, Sendable {
+    public var rules: [Rule]
+    /// From one, among the source's audio streams.
+    public var defaultAudio: Int?
+
+    public init(rules: [Rule], defaultAudio: Int? = nil) {
+        self.rules = rules
+        self.defaultAudio = defaultAudio
+    }
+}
+
 /// One layer of a stack above the ruleset, read and ready to resolve through: whose it is, the
-/// version in force when it was read, the digest of that version's file, and its rules.
+/// version in force when it was read, the digest of that version's file, and what it says.
 public struct RulesLayer: Hashable, Sendable {
     public var subject: LayerSubject
     public var version: Int
     public var digest: String
     public var rules: [Rule]
+    /// The source audio stream it names the default, ahead of the output's own choice.
+    public var defaultAudio: Int?
 
-    public init(subject: LayerSubject, version: Int, digest: String, rules: [Rule]) {
+    public init(subject: LayerSubject, version: Int, digest: String, rules: [Rule], defaultAudio: Int? = nil) {
         self.subject = subject
         self.version = version
         self.digest = digest
         self.rules = rules
+        self.defaultAudio = defaultAudio
     }
 
     /// What a recipe records of it: enough to find, and check, the rules again.

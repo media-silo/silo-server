@@ -10,7 +10,8 @@ public enum RecipeResolver {
     ///
     /// `layers` are the stack above the ruleset, nearest first: each is tried, layer by layer, before
     /// the ruleset's own rules, and the first rule that matches anywhere decides. The outputs are
-    /// the ruleset's alone.
+    /// the ruleset's alone. The nearest layer that names a default audio stream has it, whatever the
+    /// output asks; one the output cannot have is warned about, and the output's own choice stands.
     ///
     /// `mappings` is the binding's feature map, used only to warn when a mapped stream is
     /// dropped; the renumbered map is `recipe.tracks(for:)`.
@@ -65,10 +66,16 @@ public enum RecipeResolver {
 
         let layout = OutputLayout(keeping: decisions)
         let output = ruleset.output(for: facts.profile)
+        let named = layers.lazy.compactMap(\.defaultAudio).first
+        let refused = named.flatMap { refusal(ofDefault: $0, facts: facts, layout: layout) }
         let defaultAudio: Int? =
-            switch output.defaultAudio {
-            case .best: bestAudio(of: facts.audio, decisions: decisions)
-            case nil: nil
+            if let named, refused == nil {
+                named
+            } else {
+                switch output.defaultAudio {
+                case .best: bestAudio(of: facts.audio, decisions: decisions)
+                case nil: nil
+                }
             }
         return Recipe(
             ruleset: RulesetRef(ruleset),
@@ -78,7 +85,19 @@ public enum RecipeResolver {
             layout: layout,
             defaultAudio: defaultAudio,
             warnings: warnings(layout: layout, mappings: mappings, hasVideo: facts.video != nil)
+                + [refused].compactMap { $0 }
         )
+    }
+
+    /// Why the output cannot have the default audio stream a layer names; nil when it can.
+    private static func refusal(ofDefault audio: Int, facts: SourceFacts, layout: OutputLayout) -> String? {
+        guard facts.audio.contains(where: { $0.index == audio }) else {
+            return "audio \(audio) is named the default, which the source does not have"
+        }
+        guard layout.outputIndex(of: .audio, sourceIndex: audio) != nil else {
+            return "audio \(audio) is named the default, which this recipe drops"
+        }
+        return nil
     }
 
     /// The best of the main audio streams the decisions keep, by its index: of those in the title's

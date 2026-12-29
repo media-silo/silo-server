@@ -22,7 +22,7 @@ SHALL stand ahead of the layers of the containers above it.
 - **THEN** it is refused, saying `<output>` is not an element of a container's rules
 
 Pinned by: `Tests/SiloKitTests/LayerTests.swift` (`aLayersRulesAreReadAsARulesetsAndNothingElse`), `Tests/SiloTests/StackTests.swift` (`anApplicationResolvesThroughTheLineagesRulesInForce`).
-A `<default>` element is pinned by nothing yet.
+`Tests/SiloKitTests/LayerTests.swift` (`aLayerMayNameOneDefaultAudioStream`), for a `<default>` element.
 
 ## ADDED Requirements
 
@@ -54,4 +54,6 @@ the reader does not accept, and a `<default>` in a ruleset as not an element of 
 - **WHEN** a ruleset's root holds `<default audio="1"/>`
 - **THEN** it is refused with `<default> is not an element of a ruleset`
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloKitTests/LayerTests.swift` (`aLayerMayNameOneDefaultAudioStream`, `theNearestLayersDefaultIsTheRecipes`),
+`Tests/SiloTests/StackTests.swift` (`aBindingsDefaultAudioIsAheadOfItsContainers`,
+`aDefaultAudioNamedLaterLeavesThePresentationOutOfDate`).

@@ -9,12 +9,13 @@ import Testing
 /// Rules in layers, nearest first, resolved as one list is: the first rule that matches anywhere in
 /// the stack decides.
 struct LayerTests {
-    static func layer(_ container: String, version: Int = 1, _ rules: [Rule]) -> RulesLayer {
+    static func layer(_ container: String, version: Int = 1, _ rules: [Rule], defaultAudio: Int? = nil) -> RulesLayer {
         RulesLayer(
             subject: .container(container),
             version: version,
             digest: "sha256:\(container)-\(version)",
-            rules: rules
+            rules: rules,
+            defaultAudio: defaultAudio
         )
     }
 
@@ -99,10 +100,11 @@ struct LayerTests {
             from: Data(#"<rules><video id="keep"><when fact="kind" ne="episode"/><copy/></video></rules>"#.utf8)
         )
         #expect(
-            rules == [
+            rules.rules == [
                 Rule(id: "keep", scope: .video, conditions: [Condition(.kind, .notEqual("episode"))], action: .copy)
             ]
         )
+        #expect(rules.defaultAudio == nil)
         #expect(throws: RulesetFileError.notALayerElement("output")) {
             try RulesetFile.layerRules(from: Data(#"<rules><output container="mp4"/></rules>"#.utf8))
         }
@@ -146,5 +148,57 @@ struct LayerTests {
             try JSONDecoder().decode(Recipe.self, from: JSONEncoder().encode(recipe)) == recipe,
             "a recipe with its stack survives JSON"
         )
+    }
+
+    @Test func aLayerMayNameOneDefaultAudioStream() throws {
+        func read(_ body: String) throws -> LayerRules {
+            try RulesetFile.layerRules(from: Data("<rules>\(body)</rules>".utf8))
+        }
+        let named = try read(#"<default audio="2"/><audio><copy/></audio>"#)
+        #expect(named == LayerRules(rules: [Rule(scope: .audio, action: .copy)], defaultAudio: 2))
+        #expect(try read(#"<default audio="1"/>"#) == LayerRules(rules: [], defaultAudio: 1), "and no rule at all")
+
+        func refusal(_ body: String) -> String? {
+            #expect(throws: RulesetFileError.self) { try read(body) }?.description
+        }
+        #expect(refusal(#"<default audio="1"/><default audio="1"/>"#) == "the default audio is named twice")
+        #expect(refusal(#"<default audio="0"/>"#) == #"<default audio="0"> is not a value this reader accepts"#)
+        #expect(refusal(#"<default audio="en"/>"#) == #"<default audio="en"> is not a value this reader accepts"#)
+        #expect(refusal("<default/>") == "<default> is missing its audio attribute")
+        #expect(refusal(#"<default audio="1" subtitle="2"/>"#) == "subtitle is not an attribute of <default>")
+        let ruleset = #expect(throws: RulesetFileError.self) {
+            try RulesetFile.ruleset(
+                from: Data(#"<ruleset format="1" name="t"><default audio="1"/></ruleset>"#.utf8)
+            )
+        }
+        #expect(ruleset?.description == "<default> is not an element of a ruleset")
+    }
+
+    @Test func theNearestLayersDefaultIsTheRecipes() throws {
+        // The episode's audio: a lossless main mix, a commentary, and a stereo main mix.
+        var asking = Ruleset.household
+        asking.outputs = [OutputPolicy(defaultAudio: .best)]
+        func recipe(_ defaults: Int?..., rules: [Rule] = [], with ruleset: Ruleset) throws -> Recipe {
+            let layers = defaults.enumerated().map { position, audio in
+                Self.layer("\(position)", position == 0 ? rules : [], defaultAudio: audio)
+            }
+            return try RecipeResolver.resolve(.episode, with: ruleset, layers: layers)
+        }
+        #expect(try recipe(nil, with: asking).defaultAudio == 1, "the output's own choice")
+        #expect(try recipe(3, with: asking).defaultAudio == 3, "ahead of it")
+        #expect(try recipe(3, with: .household).defaultAudio == 3, "and where the output asks for none")
+        #expect(try recipe(2, with: asking).defaultAudio == 2, "whatever its role")
+        #expect(try recipe(3, 2, with: asking).defaultAudio == 3, "the nearer layer")
+        #expect(try recipe(nil, 2, with: asking).defaultAudio == 2, "the nearest that names one")
+        #expect(try recipe(3, with: asking).warnings.isEmpty)
+
+        let dropped = Rule(scope: .audio, conditions: [Condition(.audioIndex, .equal("3"))], action: .drop)
+        let without = try recipe(3, 2, rules: [dropped], with: asking)
+        #expect(without.warnings == ["audio 3 is named the default, which this recipe drops"])
+        #expect(without.defaultAudio == 1, "chosen as if no layer named one")
+        #expect(try recipe(3, rules: [dropped], with: .household).defaultAudio == nil)
+        let absent = try recipe(4, with: asking)
+        #expect(absent.warnings == ["audio 4 is named the default, which the source does not have"])
+        #expect(absent.defaultAudio == 1)
     }
 }

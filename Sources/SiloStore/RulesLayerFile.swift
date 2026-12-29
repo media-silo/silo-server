@@ -26,11 +26,13 @@ public enum RulesLayerFile {
             throw RulesLayerError(subject: subject, version: version, reason: "rules version \(version) is not there")
         }
         do {
+            let read = try RulesetFile.layerRules(from: data)
             return RulesLayer(
                 subject: subject,
                 version: version,
                 digest: digest(of: data),
-                rules: try RulesetFile.layerRules(from: data)
+                rules: read.rules,
+                defaultAudio: read.defaultAudio
             )
         } catch {
             throw RulesLayerError(subject: subject, version: version, reason: "rules version \(version): \(error)")

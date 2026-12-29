@@ -184,4 +184,43 @@ struct StackTests {
         )
         #expect(sidecar.rules == SidecarRules(activeVersion: 3), "and the serial's own rules as they were")
     }
+
+    /// A person's choice of default track: a season's for its episodes, and one episode's ahead of it.
+    @Test func aBindingsDefaultAudioIsAheadOfItsContainers() async throws {
+        let bench = try JobServiceTests.Bench()
+        defer { bench.remove() }
+        let folder = try Self.placeSerial(in: bench)
+        try Self.serialRules(#"<rules><default audio="2"/></rules>"#, version: 1, in: folder, bench: bench)
+
+        let season = try bench.resolved(copy: try bench.copy())
+        #expect(season.recipe.defaultAudio == 2)
+        #expect(season.recipe.output.defaultAudio == nil, "though the output asks for none")
+
+        let document = Data(#"<rules><default audio="1"/></rules>"#.utf8)
+        _ = try await bench.bindingService.setRules(document, of: season.binding)
+        let episode = try #require(
+            try bench.bindingService.apply(Application(ruleset: "household"), to: season.binding).recipes.first
+        )
+        #expect(episode.recipe.defaultAudio == 1)
+        #expect(try bench.resolved(copy: try bench.copy("other.mkv")).recipe.defaultAudio == 2, "another episode's")
+
+        let twice = Data(#"<rules><default audio="1"/><default audio="2"/></rules>"#.utf8)
+        let refused = await #expect(throws: BadBindingRules.self) {
+            try await bench.bindingService.setRules(twice, of: season.binding)
+        }
+        #expect(refused?.reason == "the default audio is named twice")
+    }
+
+    /// Naming another default for an entry already placed puts its presentation out of date.
+    @Test func aDefaultAudioNamedLaterLeavesThePresentationOutOfDate() async throws {
+        let bench = try JobServiceTests.Bench()
+        defer { bench.remove() }
+        let job = try await CheckTests.placed(bench)
+        _ = try bench.checkService.pass()
+        #expect(bench.checks.check(of: job.id)?.outcome == .current)
+        let binding = try #require(bench.recipes.recipe(job.recipe)?.binding)
+        _ = try await bench.bindingService.setRules(Data(#"<rules><default audio="2"/></rules>"#.utf8), of: binding)
+        #expect(try bench.checkService.pass() == 1)
+        #expect(bench.checks.check(of: job.id)?.reason == "default audio: source → 2")
+    }
 }

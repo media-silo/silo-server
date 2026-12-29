@@ -2968,7 +2968,7 @@ components:
       properties:
         document:
           type: string
-          description: The rules, as a `<rules>` document of rule elements.
+          description: The rules, as a `<rules>` document of rule elements and at most one `<default audio="n"/>`.
 
     BindingRules:
       type: object

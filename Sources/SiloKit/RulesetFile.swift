@@ -210,8 +210,9 @@ public enum RulesetFile {
     }
 
     /// A version of a container's or a binding's rules: one root `<rules>` of rule elements, read as
-    /// a ruleset's are, and nothing else — no outputs, which are the applied ruleset's alone. Refused whole, as a ruleset is.
-    public static func layerRules(from data: Data) throws -> [Rule] {
+    /// a ruleset's are, at most one `<default audio="n"/>`, and nothing else — no outputs, which are the
+    /// applied ruleset's alone. Refused whole, as a ruleset is.
+    public static func layerRules(from data: Data) throws -> LayerRules {
         let parser = XMLParser(data: data)
         let parsed = parser.parse()
         if let error = parser.parserError {
@@ -231,16 +232,25 @@ public enum RulesetFile {
         }
         try root.knows()
         var rules: [Rule] = []
+        var defaultAudio: Int?
         for case let element as XMLElement in root.children ?? [] {
             switch element.name {
             case "video", "audio", "subtitle":
                 rules.append(try rule(from: element, scope: Scope(rawValue: element.name!)!, position: rules.count + 1))
+            case "default":
+                guard defaultAudio == nil else { throw RulesetFileError.defaultNamedTwice }
+                try element.knows("audio")
+                let audio = try element.integer("audio")
+                guard audio >= 1 else {
+                    throw RulesetFileError.invalidValue(element: "default", attribute: "audio", value: String(audio))
+                }
+                defaultAudio = audio
             default:
                 throw RulesetFileError.notALayerElement(element.name ?? "?")
             }
         }
         try checkIDs(of: rules)
-        return rules
+        return LayerRules(rules: rules, defaultAudio: defaultAudio)
     }
 
     /// Each rule's `id` names one rule of the document, since a recipe names the rule that decided
@@ -420,6 +430,7 @@ public enum RulesetFileError: Error, Equatable, CustomStringConvertible {
     case outputMadeTwice(profile: String?)
     case notLayerRules
     case notALayerElement(String)
+    case defaultNamedTwice
     case sharedRuleID(String)
     case positionalRuleID(String)
     case unknownAttribute(element: String, attribute: String)
@@ -467,6 +478,7 @@ public enum RulesetFileError: Error, Equatable, CustomStringConvertible {
         case .outputMadeTwice(nil): "the unqualified output is made twice"
         case .notLayerRules: "the document is not rooted at <rules>"
         case .notALayerElement(let name): "<\(name)> is not an element of a container's or a binding's rules"
+        case .defaultNamedTwice: "the default audio is named twice"
         case .sharedRuleID(let id): "two rules are called \(id)"
         case .positionalRuleID(let id): "\(id) is how an unnamed rule is named by its position, and cannot be an id"
         case .unknownAttribute(let element, let attribute): "\(attribute) is not an attribute of <\(element)>"
