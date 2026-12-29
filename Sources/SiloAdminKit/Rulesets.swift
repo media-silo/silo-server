@@ -45,6 +45,16 @@ extension Action {
     }
 }
 
+extension OutputPolicy {
+    /// What the output is made as, beside its profile: `mkv`, or `mkv, best audio by default`.
+    public var summary: String {
+        switch defaultAudio {
+        case .best: "\(container), best audio by default"
+        case nil: container
+        }
+    }
+}
+
 extension CheckedStack {
     /// The ruleset and every layer above it, nearest first: `household@1 + binding v2 + container v1`.
     public var summary: String {

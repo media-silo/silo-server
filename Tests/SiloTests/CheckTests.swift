@@ -308,6 +308,30 @@ struct CheckTests {
         #expect(try bench.checkService.pass() == 0, "and is not checked again until something changes")
     }
 
+    /// The stream chosen is compared, and not whether the output asks for a choice.
+    @Test func anotherDefaultAudioLeavesThePresentationOutOfDate() async throws {
+        let bench = try Bench()
+        defer { bench.remove() }
+        let before = try await Self.placed(bench)
+        let asking = Bench.household.replacingOccurrences(
+            of: #"<output container="mkv"/>"#,
+            with: #"<output container="mkv" defaultAudio="best"/>"#
+        )
+        #expect(asking != Bench.household)
+        _ = try bench.rulesets.store(Data(asking.utf8), as: "household", basedOn: 1)
+        let after = try await Self.placed(bench, item: "part2")
+        _ = try bench.checkService.pass()
+        let check = try #require(bench.checks.check(of: before.id))
+        #expect(check.outcome == .outOfDate)
+        #expect(check.reason == "default audio: source → 1")
+        #expect(check.changes.isEmpty)
+        #expect(bench.checks.check(of: after.id)?.outcome == .current, "the same choice")
+
+        _ = try bench.rulesets.store(Data(Bench.household.utf8), as: "household", basedOn: 2)
+        #expect(try bench.checkService.pass() == 2)
+        #expect(bench.checks.check(of: after.id)?.outcome == .current, "an output that no longer asks")
+    }
+
     /// Each fact from the lineage that moved, a line each, with `none` for one the item did not have.
     @Test func whatMovedInAnItemIsSaidALineEach() {
         let was = CheckedItem(kind: .featurette, extra: false, roles: [.main, .commentary])

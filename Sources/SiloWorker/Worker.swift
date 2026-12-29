@@ -189,6 +189,10 @@ public actor Worker: Service {
         if namesMatched == false {
             logger.warning("\(job.id): the output's chapters are not the ones the silo gave")
         }
+        let defaultMatched = recipe.defaultMatches(probed)
+        if defaultMatched == false {
+            logger.warning("\(job.id): the output's default audio track is not the one the recipe chose")
+        }
         let size = (try? FileManager.default.attributesOfItem(atPath: output.path)[.size] as? NSNumber)?.int64Value
         let result = EncodeResult(
             sizeBytes: size,
@@ -196,7 +200,8 @@ public actor Worker: Service {
                 "\($0.kind.rawValue) \($0.codec)"
             },
             layoutMatched: mismatches.isEmpty,
-            namesMatched: namesMatched
+            namesMatched: namesMatched,
+            defaultMatched: defaultMatched
         )
         guard mismatches.isEmpty else {
             throw WorkerError.layoutMismatch(mismatches.map(\.description))

@@ -16,6 +16,9 @@ public struct Recipe: Hashable, Sendable, Codable {
     public var decisions: [StreamDecision]
     public var output: OutputPolicy
     public var layout: OutputLayout
+    /// The source audio stream, from one, that is the output's default. Nil when the output does not ask
+    /// for one or no stream could be chosen, and then the source's flags stand.
+    public var defaultAudio: Int?
     /// A feature mapped to a stream the recipe drops, and anything else worth a person's eye
     /// before the encode starts. Not errors: a mobile presentation without the isolated score
     /// is a reasonable thing to make.
@@ -27,6 +30,7 @@ public struct Recipe: Hashable, Sendable, Codable {
         decisions: [StreamDecision],
         output: OutputPolicy,
         layout: OutputLayout,
+        defaultAudio: Int? = nil,
         warnings: [String] = []
     ) {
         self.ruleset = ruleset
@@ -34,6 +38,7 @@ public struct Recipe: Hashable, Sendable, Codable {
         self.decisions = decisions
         self.output = output
         self.layout = layout
+        self.defaultAudio = defaultAudio
         self.warnings = warnings
     }
 
@@ -46,6 +51,11 @@ public struct Recipe: Hashable, Sendable, Codable {
         layout.streams.compactMap { stream in
             decisions.first { $0.kind == stream.kind && $0.sourceIndex == stream.sourceIndex }
         }
+    }
+
+    /// The place of the default audio stream among the output's audio streams, from one.
+    public var defaultAudioOutput: Int? {
+        defaultAudio.flatMap { layout.outputIndex(of: .audio, sourceIndex: $0) }
     }
 
     /// The encoders the recipe needs, by `ffmpeg`'s names.

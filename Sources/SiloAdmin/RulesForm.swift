@@ -66,7 +66,7 @@ struct RulesForm: View {
                         HStack {
                             Text(entry.output.profile ?? "unqualified")
                             Spacer()
-                            Text(entry.output.container).foregroundStyle(.secondary)
+                            Text(entry.output.summary).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -578,6 +578,7 @@ private struct OutputEditor: View {
 
     @State private var profile = ""
     @State private var container = "mkv"
+    @State private var defaultAudio: OutputPolicy.DefaultAudio?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -585,13 +586,23 @@ private struct OutputEditor: View {
             Form {
                 TextField("Profile", text: $profile, prompt: Text("none: the unqualified output"))
                 TextField("Container", text: $container)
+                Picker("Default audio track", selection: $defaultAudio) {
+                    Text("The source's").tag(OutputPolicy.DefaultAudio?.none)
+                    Text("The best one").tag(OutputPolicy.DefaultAudio?.some(.best))
+                }
             }
             .formStyle(.grouped)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                 Button(edit.position == nil ? "Add" : "Save") {
-                    save(OutputPolicy(profile: profile.isEmpty ? nil : profile, container: container))
+                    save(
+                        OutputPolicy(
+                            profile: profile.isEmpty ? nil : profile,
+                            container: container,
+                            defaultAudio: defaultAudio
+                        )
+                    )
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -603,6 +614,7 @@ private struct OutputEditor: View {
         .onAppear {
             profile = edit.output.profile ?? ""
             container = edit.output.container
+            defaultAudio = edit.output.defaultAudio
         }
     }
 }

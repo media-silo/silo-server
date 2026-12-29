@@ -63,6 +63,13 @@ extension Recipe {
         for (stream, decision) in zip(layout.streams, kept) {
             arguments += Self.options(for: stream, decision, pass: stream.kind == .video ? videoPass : nil)
         }
+        if let chosen = defaultAudioOutput {
+            // Added to and taken from the source's flags, so that each stream keeps its others.
+            for stream in layout.streams(of: .audio) {
+                let flag = stream.outputIndex == chosen ? "+default" : "-default"
+                arguments += ["-disposition:a:\(stream.outputIndex - 1)", flag]
+            }
+        }
         arguments += ["-map_metadata", "0", "-map_chapters", chapters == nil ? "0" : "1"]
         arguments += ["-f", self.output.ffmpegFormat, output.path]
         return arguments

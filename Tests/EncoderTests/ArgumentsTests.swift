@@ -328,4 +328,50 @@ struct ArgumentsTests {
         #expect(fraction(nil, pass: 0, of: 2) == nil)
         #expect(fraction(5, pass: 1, of: 2, duration: nil) == nil)
     }
+
+    @Test func theDefaultAudioStreamIsFlagged() throws {
+        var facts = Self.episode
+        facts.audio[2].role = .main
+        let ruleset = Ruleset(
+            name: "t",
+            rules: [
+                Rule(scope: .video, action: .copy),
+                Rule(scope: .audio, conditions: [Condition(.audioIndex, .equal("1"))], action: .drop),
+                Rule(
+                    scope: .audio,
+                    conditions: [Condition(.audioIndex, .equal("2"))],
+                    action: .encode(EncodeSettings(codec: "aac", channels: 2))
+                ),
+                Rule(scope: .audio, action: .copy),
+                Rule(scope: .subtitle, action: .copy),
+            ],
+            outputs: [OutputPolicy(defaultAudio: .best)]
+        )
+        facts.audio[2].channels = 6
+        var recipe = try RecipeResolver.resolve(facts, with: ruleset)
+        #expect(recipe.defaultAudio == 3)
+        #expect(recipe.defaultAudioOutput == 2, "renumbered, as the first is dropped")
+        func arguments() -> [String] {
+            recipe.ffmpegArguments(input: URL(fileURLWithPath: "/a"), output: URL(fileURLWithPath: "/b"))
+        }
+        let flags = ["-disposition:a:0", "-default", "-disposition:a:1", "+default"]
+        let flagged = arguments()
+        let end = try #require(flagged.firstIndex(of: "-map_metadata"))
+        #expect(Array(flagged[(end - 4)..<end]) == flags)
+        recipe.defaultAudio = nil
+        #expect(arguments() == Array(flagged[..<(end - 4)] + flagged[end...]), "and none without a choice")
+
+        func probed(_ flags: Set<String>...) -> ProbedSource {
+            ProbedSource(
+                streams: flags.enumerated().map {
+                    ProbedStream(absoluteIndex: $0.offset, kind: .audio, codec: "aac", dispositions: $0.element)
+                }
+            )
+        }
+        #expect(recipe.defaultMatches(probed(["default"], [])) == nil, "nothing was chosen")
+        recipe.defaultAudio = 3
+        #expect(recipe.defaultMatches(probed([], ["default", "comment"])) == true)
+        #expect(recipe.defaultMatches(probed(["default"], ["default"])) == false, "another is flagged too")
+        #expect(recipe.defaultMatches(probed([], [])) == false)
+    }
 }

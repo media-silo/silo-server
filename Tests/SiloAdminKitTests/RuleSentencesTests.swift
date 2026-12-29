@@ -119,4 +119,9 @@ struct RuleSentencesTests {
         )
         #expect(action.summary == "encode libx265 15M 2 passes")
     }
+
+    @Test func anOutputSaysHowItsDefaultAudioIsChosen() {
+        #expect(OutputPolicy().summary == "mkv")
+        #expect(OutputPolicy(defaultAudio: .best).summary == "mkv, best audio by default")
+    }
 }

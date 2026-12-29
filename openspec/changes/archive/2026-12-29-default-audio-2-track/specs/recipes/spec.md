@@ -39,7 +39,8 @@ it names none. When the recipe keeps no `main` audio stream it SHALL choose none
 - **WHEN** two main streams in the original language have the same score
 - **THEN** the earlier is chosen
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloKitTests/ResolverTests.swift` (`theDefaultIsTheBestMainStreamInTheOriginalLanguage`,
+`aStreamIsScoredAsTheOutputHasIt`).
 
 ### Requirement: A presentation whose default audio would be another is out of date
 The background check SHALL also hold a placed presentation out of date when its rules would now choose a default
@@ -58,4 +59,4 @@ compared is the stream chosen.
   recorded
 - **THEN** the presentation is current
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloTests/CheckTests.swift` (`anotherDefaultAudioLeavesThePresentationOutOfDate`).

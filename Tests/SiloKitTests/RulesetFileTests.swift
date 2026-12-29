@@ -314,4 +314,16 @@ struct RulesetFileTests {
         let refused = #expect(throws: RulesetFileError.self) { try RulesetFile.ruleset(from: Data(xml.utf8)) }
         #expect(refused?.description == refusal)
     }
+
+    @Test func anOutputMayAskForItsBestAudioTrack() throws {
+        func read(_ output: String) throws -> Ruleset {
+            try RulesetFile.ruleset(from: Data(#"<ruleset format="1" name="t">\#(output)</ruleset>"#.utf8))
+        }
+        let ruleset = try read(#"<output container="mkv" defaultAudio="best"/>"#)
+        #expect(ruleset.outputs == [OutputPolicy(defaultAudio: .best)])
+        #expect(try RulesetFile.ruleset(from: RulesetFile.data(for: ruleset)) == ruleset, "and it survives the file")
+        #expect(try read(#"<output container="mkv"/>"#).outputs[0].defaultAudio == nil)
+        let refused = #expect(throws: RulesetFileError.self) { try read(#"<output defaultAudio="first"/>"#) }
+        #expect(refused?.description == #"<output defaultAudio="first"> is not a value this reader accepts"#)
+    }
 }

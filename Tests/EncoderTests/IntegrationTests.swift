@@ -167,6 +167,46 @@ struct IntegrationTests {
         return try String(contentsOf: digest, encoding: .utf8)
     }
 
+    /// The flag is moved from one stream to another, copied or encoded, and every other flag stays.
+    @Test(arguments: [Action.copy, .encode(EncodeSettings(codec: "flac"))])
+    func theDefaultFlagIsMovedAndTheOthersKept(second: Action) async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("silo-default-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sample = folder.appendingPathComponent("sample.mkv")
+        let output = folder.appendingPathComponent("output.mkv")
+        let ffmpeg = try FFmpeg()
+        let probe = try FFprobe()
+        try await ffmpeg.run([
+            "-y", "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=1",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-map", "0:v", "-map", "1:a", "-map", "1:a",
+            "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "flac", "-ac:a:1", "6",
+            "-disposition:a:0", "default+original", "-disposition:a:1", "comment",
+            sample.path,
+        ])
+        let source = try await probe.probe(sample)
+        #expect(source.streams(of: .audio).map(\.dispositions) == [["default", "original"], ["comment"]])
+        // Its feature says it is a main mix, whatever the flag says.
+        let facts = SourceFacts(input: InputSpec(probe: source), roles: [2: .main])
+        let ruleset = Ruleset(
+            name: "t",
+            rules: [
+                Rule(scope: .video, action: .copy),
+                Rule(scope: .audio, conditions: [Condition(.audioIndex, .equal("2"))], action: second),
+                Rule(scope: .audio, action: .copy),
+            ],
+            outputs: [OutputPolicy(defaultAudio: .best)]
+        )
+        let recipe = try RecipeResolver.resolve(facts, with: ruleset)
+        #expect(recipe.defaultAudio == 2)
+        try await ffmpeg.run(recipe.ffmpegArguments(input: sample, output: output))
+        let made = try await probe.probe(output)
+        #expect(made.streams(of: .audio).map(\.dispositions) == [["original"], ["comment", "default"]])
+        #expect(recipe.defaultMatches(made) == true)
+    }
+
     @Test func aFailureCarriesWhatFFmpegSaid() async throws {
         let ffmpeg = try FFmpeg()
         await #expect(throws: ToolError.self) {

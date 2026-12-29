@@ -178,11 +178,11 @@ package struct CheckService: Service, Sendable {
             )
         }
         let changes = recorded.changes(to: again)
-        let output = again.output == recorded.output ? nil : "the output becomes \(again.output.container)"
-        let outOfDate = !changes.isEmpty || output != nil
+        let output = recorded.outputMoves(to: again)
+        let outOfDate = !changes.isEmpty || !output.isEmpty
         // What moved in the item's container is said only when it changed a decision.
         let moves = outOfDate ? placed.recipe.facts.item.moves(to: now.facts.item) : []
-        let reasons = [output].compactMap { $0 } + moves
+        let reasons = output + moves
         return CheckRecord(
             job: placed.job.id,
             recipe: placed.recipe.id,

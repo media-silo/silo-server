@@ -103,6 +103,7 @@ public enum RulesetFile {
         let output = XMLElement(name: "output")
         output.set("profile", policy.profile)
         output.set("container", policy.container)
+        output.set("defaultAudio", policy.defaultAudio?.rawValue)
         return output
     }
 
@@ -388,12 +389,18 @@ public enum RulesetFile {
     }
 
     private static func output(from element: XMLElement) throws -> OutputPolicy {
-        try element.knows("profile", "container")
+        try element.knows("profile", "container", "defaultAudio")
         let container = element.attribute("container") ?? "mkv"
         guard OutputPolicy.containers.contains(container) else {
             throw RulesetFileError.invalidValue(element: "output", attribute: "container", value: container)
         }
-        return OutputPolicy(profile: element.attribute("profile"), container: container)
+        let defaultAudio = try element.attribute("defaultAudio").map { value in
+            guard let choice = OutputPolicy.DefaultAudio(rawValue: value) else {
+                throw RulesetFileError.invalidValue(element: "output", attribute: "defaultAudio", value: value)
+            }
+            return choice
+        }
+        return OutputPolicy(profile: element.attribute("profile"), container: container, defaultAudio: defaultAudio)
     }
 }
 

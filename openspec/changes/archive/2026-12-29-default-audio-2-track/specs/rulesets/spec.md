@@ -16,4 +16,4 @@ not accept. Without it, the output's streams keep the source's `default` flags.
 - **WHEN** a ruleset holds `<output defaultAudio="first"/>`
 - **THEN** it is refused with `<output defaultAudio="first"> is not a value this reader accepts`
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloKitTests/RulesetFileTests.swift` (`anOutputMayAskForItsBestAudioTrack`).
