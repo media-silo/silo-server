@@ -84,6 +84,8 @@ public struct SiloClient: Sendable, JobsAPI {
         public var alternative: String?
         public var tracks: [TrackMapping]
         public var chapters: [Chapter]
+        /// The names of its audio and subtitle tracks.
+        public var names: [TrackName]
         /// The language the title was made in.
         public var originalLanguage: LanguageTag?
         public var segments: [Binding.Segment]
@@ -95,6 +97,7 @@ public struct SiloClient: Sendable, JobsAPI {
             alternative: String? = nil,
             tracks: [TrackMapping] = [],
             chapters: [Chapter] = [],
+            names: [TrackName] = [],
             originalLanguage: LanguageTag? = nil,
             segments: [Binding.Segment]
         ) {
@@ -104,6 +107,7 @@ public struct SiloClient: Sendable, JobsAPI {
             self.alternative = alternative
             self.tracks = tracks
             self.chapters = chapters
+            self.names = names
             self.originalLanguage = originalLanguage
             self.segments = segments
         }
@@ -257,6 +261,7 @@ public struct SiloClient: Sendable, JobsAPI {
         var recipe: StoredRecipe?
         var segments: [ClaimedSegment]?
         var chapters: [OutputChapter]?
+        var titles: [TrackTitle]?
     }
 
     public func claim(node: String, capabilities: Set<String>) async throws -> Claim? {
@@ -266,7 +271,13 @@ public struct SiloClient: Sendable, JobsAPI {
             body: ClaimRequest(node: node, capabilities: capabilities.sorted())
         )
         return reply.job.map {
-            Claim(job: $0, recipe: reply.recipe, segments: reply.segments ?? [], chapters: reply.chapters)
+            Claim(
+                job: $0,
+                recipe: reply.recipe,
+                segments: reply.segments ?? [],
+                chapters: reply.chapters,
+                titles: reply.titles
+            )
         }
     }
 

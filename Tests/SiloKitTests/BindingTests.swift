@@ -2,6 +2,7 @@
 // Copyright (c) 2026 the media-silo project authors
 
 import Foundation
+import SmdKit
 import SmdSidecar
 import Testing
 
@@ -93,6 +94,86 @@ struct BindingTests {
             try span.check([Chapter(index: 1, title: "One"), Chapter(index: 1, title: "Two")])
         }
         #expect(throws: BindingError.emptyChapterName(2)) { try span.check([Chapter(index: 2, title: " ")]) }
+    }
+
+    @Test func tracksAreNamedByTheirPlaceAmongTheirKind() throws {
+        var media = Self.playAll
+        media.streams.append(InputSpec.Stream(index: 2, kind: .subtitle, codec: "dvd_subtitle"))
+        let joined = try JoinedMedia([Self.segment("title")], specs: ["title": media])
+        func name(_ kind: NamedTrackKind, _ index: Int, _ name: String = "One") -> TrackName {
+            TrackName(kind: kind, index: index, name: name)
+        }
+        try joined.check([name(.audio, 1), name(.subtitle, 1)])
+        #expect(throws: BindingError.noTrackToName(.audio, 2, of: 1)) { try joined.check([name(.audio, 2)]) }
+        #expect(throws: BindingError.noTrackToName(.subtitle, 0, of: 1)) { try joined.check([name(.subtitle, 0)]) }
+        #expect(throws: BindingError.trackNamedTwice(.audio, 1)) {
+            try joined.check([name(.audio, 1), name(.audio, 1, "Two")])
+        }
+        #expect(throws: BindingError.emptyTrackName(.audio, 1)) { try joined.check([name(.audio, 1, " ")]) }
+        let silent = InputSpec(streams: [InputSpec.Stream(index: 0, kind: .video, codec: "h264")])
+        #expect(throws: BindingError.noTrackToName(.audio, 1, of: 0)) {
+            try JoinedMedia([Self.segment("s")], specs: ["s": silent]).check([name(.audio, 1)])
+        }
+    }
+
+    @Test func aTrackIsTitledByTheFirstThatNamesIt() throws {
+        // The lossless mix is made FLAC, the commentary dropped, and the rest copied.
+        var ruleset = Ruleset.household
+        ruleset.rules.insert(
+            Rule(scope: .audio, conditions: [Condition(.audioRole, .equal("commentary"))], action: .drop),
+            at: 0
+        )
+        let recipe = try RecipeResolver.resolve(.episode, with: ruleset)
+        let spec = InputSpec(
+            streams: [
+                InputSpec.Stream(index: 0, kind: .video, codec: "h264"),
+                InputSpec.Stream(index: 1, kind: .audio, codec: "truehd", title: "Surround 7.1"),
+                InputSpec.Stream(index: 2, kind: .audio, codec: "ac3", title: "Stereo"),
+                InputSpec.Stream(index: 3, kind: .audio, codec: "ac3", title: "Stereo"),
+                InputSpec.Stream(index: 4, kind: .subtitle, codec: "hdmv_pgs_subtitle", title: "English"),
+                InputSpec.Stream(index: 5, kind: .subtitle, codec: "hdmv_pgs_subtitle"),
+            ]
+        )
+        let feature = Feature(id: "music", type: .isolatedMusic, title: "The Score")
+        let mapping = TrackMapping(feature: "music", audio: 3, subtitle: 2)
+        func titles(_ names: [TrackName] = [], _ mappings: [TrackMapping] = []) -> [TrackTitle] {
+            recipe.titles(named: names, mappings: mappings, features: [feature], of: spec)
+        }
+        let english = TrackTitle(kind: .subtitle, index: 1, title: "English")
+        #expect(
+            titles() == [
+                TrackTitle(kind: .audio, index: 1), TrackTitle(kind: .audio, index: 2, title: "Stereo"),
+                english, TrackTitle(kind: .subtitle, index: 2),
+            ],
+            "a copied stream keeps its source's title, and an encoded one does not"
+        )
+        #expect(
+            titles([], [mapping]) == [
+                TrackTitle(kind: .audio, index: 1), TrackTitle(kind: .audio, index: 2, title: "The Score"),
+                english, TrackTitle(kind: .subtitle, index: 2, title: "The Score"),
+            ],
+            "a feature's title comes before the source's"
+        )
+        let names = [
+            TrackName(kind: .audio, index: 1, name: "Main mix"), TrackName(kind: .audio, index: 2, name: "Dropped"),
+            TrackName(kind: .audio, index: 3, name: "Music only"),
+        ]
+        #expect(
+            titles(names, [mapping]).map(\.title) == ["Main mix", "Music only", "English", "The Score"],
+            "the binding's name comes first, renumbered past the dropped stream, whose own is left out"
+        )
+    }
+
+    @Test func aBindingMadeBeforeTracksWereNamedNamesNone() throws {
+        var binding = Binding(library: "main", containers: [], item: "part1", segments: [Self.segment("s")])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let old = String(decoding: try encoder.encode(binding), as: UTF8.self)
+            .replacingOccurrences(of: #""names":[],"#, with: "")
+        #expect(!old.contains("names"))
+        #expect(try JSONDecoder().decode(Binding.self, from: Data(old.utf8)) == binding)
+        binding.names = [TrackName(kind: .subtitle, index: 2, name: "English SDH")]
+        #expect(try JSONDecoder().decode(Binding.self, from: encoder.encode(binding)) == binding)
     }
 
     @Test func segmentsThatCannotBeJoinedAreRefused() {

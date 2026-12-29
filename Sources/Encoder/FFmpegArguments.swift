@@ -17,12 +17,18 @@ extension Recipe {
 
     /// The same, for an input that may be a concat list: only how the input is given differs, so the
     /// stream indices are the joined media's either way. Given a chapters file, a `ChapterList`'s text,
-    /// the output's chapters are read from it as a second input, and no longer copied from the first.
+    /// the output's chapters are read from it as a second input, and no longer copied from the first. Given
+    /// titles for its tracks, each is written, or the source's removed where it is to have none.
     ///
     /// This is the encode in one pass. A recipe is run by its `ffmpegPasses`, which are this one list
     /// unless its video takes two.
-    public func ffmpegArguments(input: EncodeInput, chapters: URL? = nil, output: URL) -> [String] {
-        wholeEncode(input: input, chapters: chapters, output: output, videoPass: nil)
+    public func ffmpegArguments(
+        input: EncodeInput,
+        chapters: URL? = nil,
+        titles: [TrackTitle] = [],
+        output: URL
+    ) -> [String] {
+        wholeEncode(input: input, chapters: chapters, titles: titles, output: output, videoPass: nil)
     }
 
     /// The argument lists the recipe is encoded by, to be run in order: one, or two when its video takes
@@ -32,12 +38,13 @@ extension Recipe {
     public func ffmpegPasses(
         input: EncodeInput,
         chapters: URL? = nil,
+        titles: [TrackTitle] = [],
         output: URL,
         statistics: URL
     ) throws(TwoPassError) -> [[String]] {
         guard takesTwoPasses, let video, let stream = layout.streams.first, case .encode(let settings) = video.action
         else {
-            return [ffmpegArguments(input: input, chapters: chapters, output: output)]
+            return [ffmpegArguments(input: input, chapters: chapters, titles: titles, output: output)]
         }
         guard let encoder = TwoPassEncoder(rawValue: settings.codec) else {
             throw TwoPassError(codec: settings.codec)
@@ -47,7 +54,7 @@ extension Recipe {
         return [
             Self.start + input.arguments + Self.map(stream) + Self.options(for: stream, video, pass: first)
                 + ["-f", "null", "-"],
-            wholeEncode(input: input, chapters: chapters, output: output, videoPass: second),
+            wholeEncode(input: input, chapters: chapters, titles: titles, output: output, videoPass: second),
         ]
     }
 
@@ -56,7 +63,13 @@ extension Recipe {
         "-progress", "pipe:1", "-nostats",
     ]
 
-    private func wholeEncode(input: EncodeInput, chapters: URL?, output: URL, videoPass: VideoPass?) -> [String] {
+    private func wholeEncode(
+        input: EncodeInput,
+        chapters: URL?,
+        titles: [TrackTitle],
+        output: URL,
+        videoPass: VideoPass?
+    ) -> [String] {
         var arguments = Self.start + input.arguments
         if let chapters { arguments += ["-f", "ffmetadata", "-i", chapters.path] }
         arguments += layout.streams.flatMap(Self.map)
@@ -69,6 +82,10 @@ extension Recipe {
                 let flag = stream.outputIndex == chosen ? "+default" : "-default"
                 arguments += ["-disposition:a:\(stream.outputIndex - 1)", flag]
             }
+        }
+        for title in titles {
+            let specifier = "\(title.kind.stream.ffmpegSpecifier):\(title.index - 1)"
+            arguments += ["-metadata:s:\(specifier)", "title=\(title.title ?? "")"]
         }
         arguments += ["-map_metadata", "0", "-map_chapters", chapters == nil ? "0" : "1"]
         arguments += ["-f", self.output.ffmpegFormat, output.path]

@@ -14,4 +14,5 @@ titles are copied.
 - **WHEN** output audio 1 is to have no title and output audio 2 is titled `Q&A Commentary`
 - **THEN** the list carries `-metadata:s:a:0 title=` and `-metadata:s:a:1 title=Q&A Commentary`
 
-Pinned by: nothing yet.
+Pinned by: `Tests/EncoderTests/ArgumentsTests.swift` (`theOutputsTracksAreTitled`), and `Tests/SiloTests/JobTests.swift`
+(`aSpanOfOneHeldSourceAndAWholeFetchedOneAreEncodedAsOneInput`) for what `ffmpeg` makes of them.

@@ -325,3 +325,15 @@ not match SHALL be logged and reported, and SHALL NOT fail the job. The result o
 Pinned by: `Tests/SiloTests/JobTests.swift` (`theBestAudioTrackIsTheOutputsDefault`, and
 `namesThatDidNotArriveAreReportedAndFailNothing`, for a default that did not match),
 `Tests/EncoderTests/ArgumentsTests.swift` (`theDefaultAudioStreamIsFlagged`).
+
+### Requirement: The titles a claim carries are written and checked
+A worker whose claim carries track titles SHALL encode with them, as [encoding](../encoding/spec.md)
+describes, and `namesMatched` SHALL then also say whether each of the output's audio and subtitle streams
+has the title the claim gave it, or none where the claim gave none.
+
+#### Scenario: a commentary is titled
+- **WHEN** a worker encodes a job whose claim titles output audio 2 `Q&A Commentary`
+- **THEN** the output's second audio stream has that title, and the result says the names matched
+
+Pinned by: `Tests/SiloTests/JobTests.swift` (`aSpanOfOneHeldSourceAndAWholeFetchedOneAreEncodedAsOneInput`,
+`namesThatDidNotArriveAreReportedAndFailNothing`).

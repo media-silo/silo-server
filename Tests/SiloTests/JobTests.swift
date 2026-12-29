@@ -94,6 +94,7 @@ struct JobServiceTests {
                 recipes: recipes,
                 libraries: libraries,
                 stagedRules: stagedRules,
+                stack: RulesStack(libraries: libraries, index: index, staged: stagedRules),
                 checks: signal,
                 deleted: deleted
             )
@@ -115,6 +116,7 @@ struct JobServiceTests {
                 recipes: recipes,
                 libraries: libraries,
                 stagedRules: stagedRules,
+                stack: RulesStack(libraries: libraries, index: index, staged: stagedRules),
                 checks: signal,
                 deleted: deleted
             )
@@ -572,6 +574,51 @@ struct JobServiceTests {
         }
     }
 
+    @Test func aClaimTitlesTheOutputsTracks() async throws {
+        let bench = try Bench()
+        defer { bench.remove() }
+        func claimed(_ names: [TrackName]) async throws -> [TrackTitle]? {
+            let source = try bench.sources.register(Bench.input, key: Bench.key(), copy: try bench.copy()).source
+            let binding = try bench.bindingService.make(
+                Binding(
+                    library: "main",
+                    containers: Bench.containers,
+                    item: "part3",
+                    tracks: [TrackMapping(feature: "commentary1", audio: 2)],
+                    names: names,
+                    segments: [Binding.Segment(source: source.id)]
+                )
+            ).binding
+            let applied = try bench.bindingService.apply(Application(ruleset: "household"), to: binding.id)
+            _ = try bench.service.make(from: try #require(applied.recipes.first).id)
+            let claim = try #require(try await bench.service.claim(node: "box", capabilities: ["flac", "aac"]))
+            // Reported on, so that the next claim is for the next job.
+            _ = try await bench.service.report(claim.job.id, progress: JobProgress(fraction: 0.1))
+            return claim.titles
+        }
+        let main = TrackTitle(kind: .audio, index: 1)
+        #expect(
+            try await claimed([]) == [main, TrackTitle(kind: .audio, index: 2, title: "Commentary")],
+            "the feature's title, from the binding's copy while the library has no such container"
+        )
+
+        let folder = try StackTests.placeSerial(in: bench)
+        var serial = Fixture.serial
+        serial.features[0].title = "Director's Commentary"
+        let sidecar = folder.appendingPathComponent(SidecarFile.fileName)
+        try SidecarFile.data(settingContainer: serial, in: Data(contentsOf: sidecar)).write(to: sidecar)
+        _ = try Indexer.scan(bench.library, into: bench.index)
+        #expect(
+            try await claimed([]) == [main, TrackTitle(kind: .audio, index: 2, title: "Director's Commentary")],
+            "and as the library gives it now, once it has it"
+        )
+        #expect(
+            try await claimed([TrackName(kind: .audio, index: 2, name: "Q&A Commentary")])
+                == [main, TrackTitle(kind: .audio, index: 2, title: "Q&A Commentary")],
+            "the binding's name before either"
+        )
+    }
+
     @Test func aMismatchedLayoutFailsAndALapsedLeaseIsReclaimed() async throws {
         let bench = try Bench()
         defer { bench.remove() }
@@ -612,7 +659,8 @@ struct WorkerTests {
             "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=2",
             "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
             "-f", "lavfi", "-i", "sine=frequency=880:duration=2",
-            "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "5", "-c:a",
+            "-map", "0:v", "-map", "1:a", "-map", "2:a", "-metadata:s:a:0", "title=Surround 5.1", "-c:v", "libx264",
+            "-pix_fmt", "yuv420p", "-g", "5", "-c:a",
             "flac",
             url.path,
         ])
@@ -854,6 +902,7 @@ struct WorkerTests {
                 containers: JobServiceTests.Bench.containers,
                 item: "part3",
                 chapters: [Chapter(index: 1, title: #"The Tomb = "A; #1 \ B""#)],
+                names: [TrackName(kind: .audio, index: 2, name: #"Q&A = "C"; #2"#)],
                 segments: [
                     Binding.Segment(source: one.id, chapters: Binding.ChapterSpan(from: 2, to: 2)),
                     Binding.Segment(source: two.id),
@@ -892,6 +941,10 @@ struct WorkerTests {
             "the span's chapter as the binding names it, then the second source's own"
         )
         #expect(zip(probed.chapters.map(\.start), [0, 1, 2]).allSatisfy { abs($0 - $1) < 0.1 })
+        #expect(
+            probed.streams(of: .audio).map(\.title) == [nil, #"Q&A = "C"; #2"#],
+            "the second track as the binding names it, and nothing left of what the source called the first"
+        )
         #expect(encoded.result?.namesMatched == true)
     }
 
@@ -974,6 +1027,21 @@ struct WorkerTests {
         #expect(!ChapterList([OutputChapter(start: 0, title: "The Tomb")]).matches(probed))
         #expect(!ChapterList([]).matches(probed))
         #expect(ChapterList([OutputChapter(start: 0, title: "Chapter 01")]).matches(probed))
+
+        let track = ProbedStream(absoluteIndex: 0, kind: .audio, codec: "flac", title: "Stereo")
+        func matched(_ titles: [TrackTitle]?, chapters: [OutputChapter]? = nil) -> Bool? {
+            Claim(job: Job(recipe: "r"), recipe: nil, segments: [], chapters: chapters, titles: titles)
+                .namesMatch(ProbedSource(streams: [track]))
+        }
+        #expect(matched(nil) == nil, "nothing carried")
+        #expect(matched([TrackTitle(kind: .audio, index: 1, title: "Stereo")]) == true)
+        #expect(matched([TrackTitle(kind: .audio, index: 1)]) == false, "a title that was to be removed")
+        #expect(matched([TrackTitle(kind: .audio, index: 2)]) == false, "a track that is not there")
+        #expect(
+            matched([TrackTitle(kind: .audio, index: 1, title: "Stereo")], chapters: [OutputChapter(start: 0)])
+                == false,
+            "both have to match"
+        )
 
         let bench = try JobServiceTests.Bench()
         defer { bench.remove() }

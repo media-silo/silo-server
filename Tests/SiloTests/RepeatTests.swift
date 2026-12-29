@@ -20,6 +20,7 @@ struct RepeatTests {
         source: String,
         chapters: Binding.ChapterSpan? = nil,
         containers: [String] = Bench.containers,
+        names: [TrackName] = [],
         originalLanguage: String? = nil
     ) -> Binding {
         Binding(
@@ -28,6 +29,7 @@ struct RepeatTests {
             item: "part3",
             tracks: [TrackMapping(feature: "commentary1", audio: 2)],
             chapters: [Chapter(index: 1, title: "Opening")],
+            names: names,
             originalLanguage: originalLanguage.flatMap(LanguageTag.init(canonicalizing:)),
             segments: [Binding.Segment(source: source, chapters: chapters)]
         )
@@ -55,6 +57,13 @@ struct RepeatTests {
         }
         #expect(languages.map(\.created) == [true, true, false], "a corrected language is another binding")
         #expect(languages[1].binding.id == languages[2].binding.id)
+
+        let named = try ["Q&A", "Q&A Commentary", "Q&A Commentary"].map {
+            try bench.bindingService.make(
+                Self.binding(source: source.id, names: [TrackName(kind: .audio, index: 2, name: $0)])
+            )
+        }
+        #expect(named.map(\.created) == [true, true, false], "a corrected track name is another binding")
 
         var edited = Fixture.serial
         edited.outline = "Sutekh the Destroyer, freed from his pyramid."

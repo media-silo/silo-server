@@ -8,14 +8,14 @@
 library, the item's container lineage as repository documents, the item, and its optional alternative; the feature map,
 mapping the last container's features to streams by kind and index from one among streams of the
 kind; the chapter names the presentation will carry; names for its tracks, each an audio or subtitle stream by
-kind and index counted the same way; and one or more segments, each a source's id and optionally a span of its chapters,
+kind and index counted the same way; optionally the language its title was made in; and one or more segments, each a source's id and optionally a span of its chapters,
 `from` and `to` inclusive. A binding SHALL name no ruleset: applying one is its own operation, as
 [recipes](../recipes/spec.md) describes, and making a binding SHALL resolve nothing. The silo SHALL
 mint the binding's id, a lowercased UUID that is also the binding's id in the shared store should it
 be contributed, keep the binding as one JSON file under its state directory, answer 201 with it, and
 never change a binding once made. A binding that says what a binding the silo holds says — its
 library; its item, as the id of the item's container and the item's id; its alternative; its segments,
-in order, each a source and a span; its feature map; its chapter names; and its track names — SHALL be that binding,
+in order, each a source and a span; its feature map; its chapter names; its track names; and its original language — SHALL be that binding,
 answered 200 with nothing stored, whatever copies of its lineage's documents it carries, since the
 silo reads the lineage from the library whenever it resolves or checks the binding. What the sidecar
 records of where a presentation came from is derived from the binding — its id and its segments'
@@ -48,8 +48,7 @@ sources' natural keys — and never given beside it.
 - **WHEN** a binding is made, and sent again with another name for audio 4
 - **THEN** each is a binding of its own
 
-Pinned by: `Tests/SiloKitTests/BindingTests.swift` (`anEpisodeOutOfAPlayAllTitleIsItsChapterSpan`, `aFilmAcrossTwoDiscsIsBothWhole`), `Tests/SiloTests/ServerTests.swift` (`entriesAreBoundAndRulesetsAppliedToThem`), `Tests/SiloStoreTests/RecipeStoreTests.swift` (`bindingsAndRecipesSurviveARestart`), `Tests/SiloTests/RepeatTests.swift` (`aBindingSentAgainIsTheBindingThereIs`).
-A track name is pinned by nothing yet.
+Pinned by: `Tests/SiloKitTests/BindingTests.swift` (`anEpisodeOutOfAPlayAllTitleIsItsChapterSpan`, `aFilmAcrossTwoDiscsIsBothWhole`, `aBindingMadeBeforeTracksWereNamedNamesNone`), `Tests/SiloTests/ServerTests.swift` (`entriesAreBoundAndRulesetsAppliedToThem`), `Tests/SiloStoreTests/RecipeStoreTests.swift` (`bindingsAndRecipesSurviveARestart`), `Tests/SiloTests/RepeatTests.swift` (`aBindingSentAgainIsTheBindingThereIs`).
 
 ### Requirement: A binding that cannot be made is refused whole
 A binding SHALL be refused with 400, naming why, and nothing stored, when its library is unknown to
@@ -69,5 +68,4 @@ stream, or is empty.
 - **WHEN** a binding of a source with four chapters names chapter 5
 - **THEN** the binding is refused with 400, naming chapter 5, and nothing is stored
 
-Pinned by: `Tests/SiloTests/ServerTests.swift` (`aBindingOrAnApplicationThatCannotBeMadeKeepsNothing`), `Tests/SiloKitTests/BindingTests.swift` (`segmentsThatCannotBeJoinedAreRefused`, `chaptersAreNamedByTheirNumberInTheJoinedMedia`).
-A track name refused is pinned by nothing yet.
+Pinned by: `Tests/SiloTests/ServerTests.swift` (`aBindingOrAnApplicationThatCannotBeMadeKeepsNothing`), `Tests/SiloKitTests/BindingTests.swift` (`segmentsThatCannotBeJoinedAreRefused`, `chaptersAreNamedByTheirNumberInTheJoinedMedia`, `tracksAreNamedByTheirPlaceAmongTheirKind`).

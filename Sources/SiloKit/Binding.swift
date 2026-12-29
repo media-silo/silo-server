@@ -21,6 +21,8 @@ public struct Binding: Hashable, Sendable, Codable {
     public var tracks: [TrackMapping]
     /// The names of the output's chapters, by their number among the joined media's, from one.
     public var chapters: [Chapter]
+    /// The names of the output's audio and subtitle tracks, by their streams in the joined media.
+    public var names: [TrackName]
     /// The language the title was made in. Nil when nothing says, and then none is assumed.
     public var originalLanguage: LanguageTag?
     public var segments: [Segment]
@@ -34,6 +36,7 @@ public struct Binding: Hashable, Sendable, Codable {
         alternative: String? = nil,
         tracks: [TrackMapping] = [],
         chapters: [Chapter] = [],
+        names: [TrackName] = [],
         originalLanguage: LanguageTag? = nil,
         segments: [Segment],
         createdAt: Date = .now
@@ -45,6 +48,7 @@ public struct Binding: Hashable, Sendable, Codable {
         self.alternative = alternative
         self.tracks = tracks
         self.chapters = chapters
+        self.names = names
         self.originalLanguage = originalLanguage
         self.segments = segments
         self.createdAt = createdAt
@@ -75,15 +79,33 @@ public struct Binding: Hashable, Sendable, Codable {
 }
 
 extension Binding {
+    /// A binding made before tracks were named has no `names`, and names none.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(String.self, forKey: .id),
+            library: try container.decode(String.self, forKey: .library),
+            containers: try container.decode([String].self, forKey: .containers),
+            item: try container.decode(String.self, forKey: .item),
+            alternative: try container.decodeIfPresent(String.self, forKey: .alternative),
+            tracks: try container.decode([TrackMapping].self, forKey: .tracks),
+            chapters: try container.decode([Chapter].self, forKey: .chapters),
+            names: try container.decodeIfPresent([TrackName].self, forKey: .names) ?? [],
+            originalLanguage: try container.decodeIfPresent(LanguageTag.self, forKey: .originalLanguage),
+            segments: try container.decode([Segment].self, forKey: .segments),
+            createdAt: try container.decode(Date.self, forKey: .createdAt)
+        )
+    }
+
     /// Whether this says what another says, and so is that binding: its library; its item, as the
     /// item's container's id and the item's id; its alternative; its segments, in order; its feature
-    /// map; its chapter names; and its original language. The copies of the lineage's documents are not compared, since the
+    /// map; its chapter names; its track names; and its original language. The copies of the lineage's documents are not compared, since the
     /// silo reads the lineage from the library whenever it resolves or checks a binding, so a newer
     /// copy does not make another entry.
     public func says(whatIsSaidBy other: Binding) -> Bool {
         library == other.library && item == other.item && alternative == other.alternative
             && segments == other.segments && tracks == other.tracks && chapters == other.chapters
-            && originalLanguage == other.originalLanguage
+            && names == other.names && originalLanguage == other.originalLanguage
             && itemContainer != nil && itemContainer == other.itemContainer
     }
 
@@ -277,6 +299,9 @@ public enum BindingError: Error, Hashable, Sendable, CustomStringConvertible {
     case noChapterToName(Int, of: Int)
     case chapterNamedTwice(Int)
     case emptyChapterName(Int)
+    case noTrackToName(NamedTrackKind, Int, of: Int)
+    case trackNamedTwice(NamedTrackKind, Int)
+    case emptyTrackName(NamedTrackKind, Int)
 
     public var description: String {
         switch self {
@@ -291,6 +316,10 @@ public enum BindingError: Error, Hashable, Sendable, CustomStringConvertible {
             "chapter \(chapter) is named, which the joined media does not have; it has \(count)"
         case .chapterNamedTwice(let chapter): "chapter \(chapter) is named twice"
         case .emptyChapterName(let chapter): "chapter \(chapter) is given an empty name"
+        case .noTrackToName(let kind, let index, let count):
+            "\(kind.rawValue) \(index) is named, which the joined media does not have; it has \(count)"
+        case .trackNamedTwice(let kind, let index): "\(kind.rawValue) \(index) is named twice"
+        case .emptyTrackName(let kind, let index): "\(kind.rawValue) \(index) is given an empty name"
         }
     }
 }

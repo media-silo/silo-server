@@ -115,3 +115,18 @@ extension Recipe {
         }
     }
 }
+
+extension Claim {
+    /// Whether an output has the names the claim carried: its chapters, and a title for each audio and
+    /// subtitle track, or none where the claim says none. Nil when it carried neither.
+    public func namesMatch(_ probed: ProbedSource) -> Bool? {
+        guard chapters != nil || titles != nil else { return nil }
+        let chaptered = chapters.map { ChapterList($0).matches(probed) } ?? true
+        let titled = (titles ?? []).allSatisfy { title in
+            let streams = probed.streams(of: title.kind == .audio ? .audio : .subtitle)
+            return streams.indices.contains(title.index - 1)
+                && (streams[title.index - 1].title ?? "") == (title.title ?? "")
+        }
+        return chaptered && titled
+    }
+}
