@@ -124,6 +124,20 @@ extension Recipe {
         CheckedStack(ruleset: ruleset, layers: layers)
     }
 
+    /// What another resolution of the same facts makes of the output beyond its streams, a line each: its
+    /// container, and another default audio stream. Only the stream chosen is compared, not whether the
+    /// output asks for a choice, so one that no longer asks changes nothing.
+    public func outputMoves(to other: Recipe) -> [String] {
+        var moves: [String] = []
+        if output.container != other.output.container || output.profile != other.output.profile {
+            moves.append("the output becomes \(other.output.container)")
+        }
+        if let now = other.defaultAudio, now != defaultAudio {
+            moves.append("default audio: \(defaultAudio.map(String.init) ?? "source") → \(now)")
+        }
+        return moves
+    }
+
     /// What another resolution of the same facts decides otherwise, stream by stream: which rule or
     /// layer decided is not compared, only what is done with the stream.
     public func changes(to other: Recipe) -> [StreamChange] {

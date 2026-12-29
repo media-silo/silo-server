@@ -161,12 +161,7 @@ struct Encode: AsyncParsableCommand {
             statistics: statistics.appendingPathComponent("statistics")
         )
         try await ffmpeg.run(passes: passes, duration: facts.duration) { progress, fraction in
-            var line = "encoding"
-            if let fraction { line += String(format: " %3.0f%%", fraction * 100) }
-            if let seconds = progress.seconds { line += String(format: " %.1fs", seconds) }
-            if let fps = progress.fps { line += String(format: " %.0f fps", fps) }
-            if let speed = progress.speed { line += String(format: " %.2fx", speed) }
-            FileHandle.standardError.write(Data(("\r" + line.padding(toLength: 60, withPad: " ", startingAt: 0)).utf8))
+            Self.show(progress, fraction: fraction)
         }
         FileHandle.standardError.write(Data("\n".utf8))
 
@@ -174,10 +169,23 @@ struct Encode: AsyncParsableCommand {
         let mismatches = recipe.verify(against: result, source: facts)
         if mismatches.isEmpty {
             print("layout verified: \(recipe.layout.streams.count) streams as the recipe promised")
+            if recipe.defaultMatches(result) == false {
+                printError("warning: the output's default audio track is not the one the recipe chose")
+            }
         } else {
             for mismatch in mismatches { printError("layout mismatch: \(mismatch)") }
             throw ExitCode.failure
         }
+    }
+
+    /// Writes one step of an encode over the last, on the line it keeps for them.
+    private static func show(_ progress: EncodeProgress, fraction: Double?) {
+        var line = "encoding"
+        if let fraction { line += String(format: " %3.0f%%", fraction * 100) }
+        if let seconds = progress.seconds { line += String(format: " %.1fs", seconds) }
+        if let fps = progress.fps { line += String(format: " %.0f fps", fps) }
+        if let speed = progress.speed { line += String(format: " %.2fx", speed) }
+        FileHandle.standardError.write(Data(("\r" + line.padding(toLength: 60, withPad: " ", startingAt: 0)).utf8))
     }
 
     static func describe(_ recipe: Recipe, facts: SourceFacts, mappings: [TrackMapping]) -> String {
@@ -212,6 +220,7 @@ struct Encode: AsyncParsableCommand {
                 "\(decision.kind.rawValue.padding(toLength: 8, withPad: " ", startingAt: 0)) \(decision.sourceIndex)  \(what) -> \(action) (\(decision.rule))\(placed)"
             )
         }
+        if let chosen = recipe.defaultAudioOutput { lines.append("default -> audio \(chosen)") }
         for track in recipe.tracks(for: mappings) {
             var placements = [String]()
             if let audio = track.audio { placements.append("audio \(audio)") }

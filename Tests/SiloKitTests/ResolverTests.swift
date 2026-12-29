@@ -137,4 +137,72 @@ struct ResolverTests {
         let data = try JSONEncoder().encode(recipe)
         #expect(try JSONDecoder().decode(Recipe.self, from: data) == recipe)
     }
+
+    /// One source audio stream and what is done with it.
+    struct Track {
+        var codec: String
+        var channels: Int
+        var role = AudioRole.main
+        var original: Bool? = true
+        var action = Action.encode(EncodeSettings(codec: "flac"))
+    }
+
+    /// The default chosen for an output of these tracks, each decided by a rule of its own.
+    private func chosen(_ tracks: Track..., asking: OutputPolicy.DefaultAudio? = .best) throws -> Int? {
+        let audio = tracks.enumerated().map { position, track in
+            AudioFacts(
+                index: position + 1,
+                absoluteIndex: position,
+                codec: track.codec,
+                lossless: AudioFacts.isLossless(codec: track.codec, profile: nil),
+                channels: track.channels,
+                role: track.role,
+                original: track.original
+            )
+        }
+        let rules = tracks.enumerated().map { position, track in
+            Rule(
+                scope: .audio,
+                conditions: [Condition(.audioIndex, .equal(String(position + 1)))],
+                action: track.action
+            )
+        }
+        let ruleset = Ruleset(name: "t", rules: rules, outputs: [OutputPolicy(defaultAudio: asking)])
+        return try RecipeResolver.resolve(SourceFacts(audio: audio), with: ruleset).defaultAudio
+    }
+
+    @Test func theDefaultIsTheBestMainStreamInTheOriginalLanguage() throws {
+        let stereo = Track(codec: "pcm_s24le", channels: 2)
+        let surround = Track(codec: "pcm_s24le", channels: 6)
+        #expect(try chosen(stereo, surround) == 2, "a surround mix after a stereo one")
+        #expect(try chosen(stereo, surround, asking: nil) == nil, "an output that does not ask")
+        #expect(try chosen(surround, surround) == 1, "the earlier of equals")
+
+        let dub = Track(codec: "pcm_s24le", channels: 6, original: false)
+        #expect(try chosen(dub, stereo) == 2, "a larger dub")
+        #expect(try chosen(stereo, dub, dub) == 1)
+        let unknown = Track(codec: "pcm_s24le", channels: 6, original: nil)
+        let unknownStereo = Track(codec: "pcm_s24le", channels: 2, original: nil)
+        #expect(try chosen(unknownStereo, unknown) == 2, "no language known")
+        #expect(try chosen(dub, unknownStereo) == 1, "none known to be the original, so all are considered")
+
+        let score = Track(codec: "pcm_s24le", channels: 6, role: .isolatedMusic)
+        #expect(try chosen(stereo, score) == 1, "an isolated score")
+        #expect(try chosen(score) == nil, "no main stream")
+        #expect(try chosen(stereo, Track(codec: "truehd", channels: 8, action: .drop)) == 1, "one that is dropped")
+    }
+
+    /// A stream is scored as the output will have it, not as the source does.
+    @Test func aStreamIsScoredAsTheOutputHasIt() throws {
+        let atmos = Track(codec: "truehd", channels: 8, action: .copy)
+        #expect(try chosen(Track(codec: "pcm_s24le", channels: 8), atmos) == 2, "TrueHD copied beside FLAC")
+        let made = Track(codec: "truehd", channels: 8)
+        #expect(try chosen(Track(codec: "pcm_s24le", channels: 8), made) == 1, "TrueHD made FLAC is FLAC")
+        let lossy = Track(codec: "truehd", channels: 8, action: .encode(EncodeSettings(codec: "aac")))
+        #expect(try chosen(lossy, Track(codec: "flac", channels: 6, action: .copy)) == 2, "100 for 8ch AAC, 150")
+        let downmixed = Track(codec: "flac", channels: 8, action: .encode(EncodeSettings(codec: "flac", channels: 2)))
+        #expect(try chosen(downmixed, Track(codec: "flac", channels: 6, action: .copy)) == 2)
+        let lossySurround = Track(codec: "ac3", channels: 6, action: .copy)
+        #expect(try chosen(lossySurround, Track(codec: "flac", channels: 7, action: .copy)) == 2)
+    }
 }

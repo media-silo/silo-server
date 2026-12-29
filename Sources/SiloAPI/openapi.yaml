@@ -3224,6 +3224,11 @@ components:
           description: >
             Whether the output has the names the claim carried; absent when it carried none, or when
             the node does not know of them. Names that did not arrive do not fail the job.
+        defaultMatched:
+          type: boolean
+          description: >
+            Whether the audio stream the recipe chose is the output's only default one; absent when it
+            chose none, or when the node does not know of the choice. Another default does not fail the job.
 
     PlacementSummary:
       type: object
@@ -4410,6 +4415,10 @@ components:
           $ref: "#/components/schemas/OutputPolicy"
         layout:
           $ref: "#/components/schemas/OutputLayout"
+        defaultAudio:
+          type: integer
+          description: >
+            The source audio stream, from one, that is the output's default; absent when none was chosen.
         warnings:
           type: array
           items:
@@ -4509,6 +4518,12 @@ components:
         container:
           type: string
           description: mkv or matroska, both Matroska; a ruleset naming any other container is refused.
+        defaultAudio:
+          type: string
+          enum: [best]
+          description: >
+            How the output's default audio track is chosen: best, for the best main one in the title's
+            original language. The source's flags are kept when it is absent.
 
     OutputLayout:
       type: object

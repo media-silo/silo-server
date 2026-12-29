@@ -66,6 +66,14 @@ extension Recipe {
         return mismatches
     }
 
+    /// Whether the audio stream the recipe chose is flagged the output's default, and no other is. Nil when
+    /// it chose none.
+    public func defaultMatches(_ probed: ProbedSource) -> Bool? {
+        guard let chosen = defaultAudioOutput else { return nil }
+        let flagged = probed.streams(of: .audio).enumerated().filter { $0.element.dispositions.contains("default") }
+        return flagged.map { $0.offset + 1 } == [chosen]
+    }
+
     private func expectedCodec(for stream: LayoutStream, source: SourceFacts) -> String? {
         guard let decision = decisions.first(where: { $0.kind == stream.kind && $0.sourceIndex == stream.sourceIndex })
         else {

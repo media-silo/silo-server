@@ -64,14 +64,63 @@ public enum RecipeResolver {
         }
 
         let layout = OutputLayout(keeping: decisions)
+        let output = ruleset.output(for: facts.profile)
+        let defaultAudio: Int? =
+            switch output.defaultAudio {
+            case .best: bestAudio(of: facts.audio, decisions: decisions)
+            case nil: nil
+            }
         return Recipe(
             ruleset: RulesetRef(ruleset),
             layers: layers.map(\.reference),
             decisions: decisions,
-            output: ruleset.output(for: facts.profile),
+            output: output,
             layout: layout,
+            defaultAudio: defaultAudio,
             warnings: warnings(layout: layout, mappings: mappings, hasVideo: facts.video != nil)
         )
+    }
+
+    /// The best of the main audio streams the decisions keep, by its index: of those in the title's
+    /// original language, or of all when none is known to be, the one with the highest score, and the
+    /// earliest of equals. Nil when no main stream is kept. `DefaultAudio.md`.
+    static func bestAudio(of audio: [AudioFacts], decisions: [StreamDecision]) -> Int? {
+        let main = audio.filter { $0.role == .main }.compactMap { stream -> (stream: AudioFacts, score: Int)? in
+            decisions.first { $0.kind == .audio && $0.sourceIndex == stream.index }
+                .flatMap { score(stream, $0.action) }.map { (stream, $0) }
+        }
+        let original = main.filter { $0.stream.original == true }
+        let considered = original.isEmpty ? main : original
+        guard let highest = considered.map(\.score).max() else { return nil }
+        return considered.first { $0.score == highest }?.stream.index
+    }
+
+    /// How good a stream is as the output will have it, by its codec and then its channels, so that one
+    /// made lossy is scored as lossy. Nil for one dropped.
+    private static func score(_ stream: AudioFacts, _ action: Action) -> Int? {
+        let codec: String
+        let lossless: Bool
+        var channels = stream.channels
+        switch action {
+        case .drop: return nil
+        case .copy:
+            codec = stream.codec
+            lossless = stream.lossless
+        case .encode(let settings):
+            // The lossless encoders are named as the codecs they make.
+            codec = settings.codec
+            lossless = AudioFacts.isLossless(codec: settings.codec, profile: nil)
+            channels = settings.channels ?? channels
+        }
+        let forCodec = codec.lowercased() == "truehd" ? 200 : lossless ? 100 : 0
+        let forChannels =
+            switch channels {
+            case 8...: 100
+            case 7: 75
+            case 6: 50
+            default: 0
+            }
+        return forCodec + forChannels
     }
 
     /// What a person should read before the encode: a feature mapped to a stream the layout drops,

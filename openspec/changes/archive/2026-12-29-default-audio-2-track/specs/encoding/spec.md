@@ -18,4 +18,6 @@ print the choice as `default -> audio <n>`, `<n>` its place in the output from o
 - **WHEN** the source flags audio 1 `default` and audio 2 `comment`, and the recipe chooses audio 2
 - **THEN** the output's audio 1 is not flagged `default`, and its audio 2 is flagged `default` and `comment`
 
-Pinned by: nothing yet.
+Pinned by: `Tests/EncoderTests/ArgumentsTests.swift` (`theDefaultAudioStreamIsFlagged`),
+`Tests/EncoderTests/IntegrationTests.swift` (`theDefaultFlagIsMovedAndTheOthersKept`). What `silo-ctl` prints is
+pinned by nothing.

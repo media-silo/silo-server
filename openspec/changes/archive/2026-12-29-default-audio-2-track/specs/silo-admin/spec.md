@@ -12,4 +12,5 @@ draft's text as the form's other changes are.
 - **WHEN** the operator chooses the best track on the output `<output container="mkv"/>`
 - **THEN** the document's output reads `<output container="mkv" defaultAudio="best"/>`, and nothing else differs
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloKitTests/RulesetTextTests.swift` (`anOutputsDefaultAudioIsSplicedIn`), for the splice;
+the form itself is pinned by nothing.

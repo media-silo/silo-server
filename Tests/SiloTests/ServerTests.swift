@@ -1298,7 +1298,7 @@ struct ServerTests {
     /// A ruleset that keeps every stream but a dub's, whose audio it makes small.
     static let smallDubs = #"""
         <ruleset format="1" name="dubs"><video><copy/></video><audio id="dub"><when fact="audio.original" is="false"/>\#
-        <encode codec="aac" bitrate="160k"/></audio><audio id="rest"><copy/></audio><output container="mkv"/></ruleset>
+        <encode codec="aac" bitrate="160k"/></audio><audio id="rest"><copy/></audio><output container="mkv" defaultAudio="best"/></ruleset>
         """#
 
     /// The language a title was made in tells an original from a dub, in the dry run and in a binding's
@@ -1328,6 +1328,8 @@ struct ServerTests {
             }
             let told = try await dryRun(#", "originalLanguage": "ja""#).json([Recipe].self)
             #expect(told.first?.audio.map(\.rule) == ["rest", "dub"])
+            #expect(told.first?.defaultAudio == 1, "the choice is in the recipe as the API gives it")
+            #expect(told.first?.output.defaultAudio == .best)
             let untold = try await dryRun("").json([Recipe].self)
             #expect(untold.first?.audio.map(\.rule) == ["rest", "rest"])
             let refusedRun = try await dryRun(#", "originalLanguage": "jpn""#)

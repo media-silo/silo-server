@@ -173,12 +173,22 @@ public struct EncodeResult: Hashable, Sendable, Codable {
     /// Whether the output has the names the claim carried. Nil when it carried none, and from a node
     /// that does not know of them. Names that did not arrive fail nothing: the encode is good.
     public var namesMatched: Bool?
+    /// Whether the audio stream the recipe chose is the output's only default one. Nil when it chose
+    /// none, and from a node that does not know of the choice. A default that is another fails nothing.
+    public var defaultMatched: Bool?
 
-    public init(sizeBytes: Int64? = nil, streams: [String], layoutMatched: Bool, namesMatched: Bool? = nil) {
+    public init(
+        sizeBytes: Int64? = nil,
+        streams: [String],
+        layoutMatched: Bool,
+        namesMatched: Bool? = nil,
+        defaultMatched: Bool? = nil
+    ) {
         self.sizeBytes = sizeBytes
         self.streams = streams
         self.layoutMatched = layoutMatched
         self.namesMatched = namesMatched
+        self.defaultMatched = defaultMatched
     }
 }
 

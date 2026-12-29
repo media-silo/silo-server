@@ -167,6 +167,7 @@ struct JobServiceTests {
             copy: FileRef?,
             chapters: Binding.ChapterSpan? = nil,
             segments count: Int = 1,
+            tracks: [TrackMapping] = [TrackMapping(feature: "commentary1", audio: 2)],
             profile: String? = nil
         ) throws -> StoredRecipe {
             let source = try sources.register(input, key: Self.key(), copy: copy).source
@@ -175,7 +176,7 @@ struct JobServiceTests {
                     library: "main",
                     containers: Self.containers,
                     item: "part3",
-                    tracks: [TrackMapping(feature: "commentary1", audio: 2)],
+                    tracks: tracks,
                     chapters: input.chapters.isEmpty ? [] : [Chapter(index: 1, title: "Opening")],
                     segments: Array(repeating: Binding.Segment(source: source.id, chapters: chapters), count: count)
                 )
@@ -753,6 +754,38 @@ struct WorkerTests {
         #expect(!left.contains("\(job.id).passes"))
     }
 
+    /// The source flags its first track, and the second is the better one of the output.
+    @Test func theBestAudioTrackIsTheOutputsDefault() async throws {
+        let bench = try JobServiceTests.Bench()
+        defer { bench.remove() }
+        let rules = #"""
+            <ruleset format="1" name="household"><video><copy/></video>\#
+            <audio><when fact="audio.index" is="1"/><encode codec="aac"/></audio><audio><copy/></audio>\#
+            <output container="mkv" defaultAudio="best"/></ruleset>
+            """#
+        _ = try bench.rulesets.store(Data(rules.utf8), as: "household", basedOn: 1)
+        let ffmpeg = try FFmpeg()
+        let ffprobe = try FFprobe()
+        let sample = bench.root.appendingPathComponent("sample.mkv")
+        try await Self.sample(sample, with: ffmpeg)
+        let source = try await ffprobe.probe(sample)
+        try #require(source.streams(of: .audio).map { $0.dispositions.contains("default") } == [true, false])
+        let resolved = try bench.resolved(
+            input: InputSpec(probe: source),
+            copy: FileRef(holder: "embedded", url: sample, path: sample.path, secret: ""),
+            tracks: []
+        )
+        #expect(resolved.recipe.defaultAudio == 2)
+        let job = try bench.service.make(from: resolved.id).job
+
+        #expect(try await Self.worker(bench, ffmpeg: ffmpeg, ffprobe: ffprobe).runOnce() == true)
+        let encoded = try bench.service.job(job.id)
+        #expect(encoded.state == .encoded, "\(encoded.failure ?? "")")
+        #expect(encoded.result?.defaultMatched == true)
+        let made = try await ffprobe.probe(try #require(encoded.output?.url))
+        #expect(made.streams(of: .audio).map { $0.dispositions.contains("default") } == [false, true])
+    }
+
     /// A cancel in the first pass ends the encode there. The ffmpeg here notes each run, leaves a file
     /// where the statistics go as a first pass does, and sleeps.
     @Test(.timeLimit(.minutes(1))) func aCancelInTheFirstPassStartsNoSecond() async throws {
@@ -949,10 +982,11 @@ struct WorkerTests {
         let done = try await bench.service.complete(
             job.id,
             output: FileRef(holder: "box", url: URL(fileURLWithPath: "/x"), secret: ""),
-            result: EncodeResult(streams: [], layoutMatched: true, namesMatched: false)
+            result: EncodeResult(streams: [], layoutMatched: true, namesMatched: false, defaultMatched: false)
         )
         #expect(done.state == .encoded)
         #expect(done.result?.namesMatched == false)
+        #expect(done.result?.defaultMatched == false, "nor does another default")
     }
 
     @Test func aClaimWithNoRecipeFailsAtOnce() async throws {

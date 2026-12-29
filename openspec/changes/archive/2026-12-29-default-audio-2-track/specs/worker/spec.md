@@ -13,4 +13,6 @@ not match SHALL be logged and reported, and SHALL NOT fail the job. The result o
 - **WHEN** a worker encodes a recipe whose `defaultAudio` is 2, from a source flagging audio 1
 - **THEN** the output's second audio stream alone is flagged `default`, and the result says the default matched
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloTests/JobTests.swift` (`theBestAudioTrackIsTheOutputsDefault`, and
+`namesThatDidNotArriveAreReportedAndFailNothing`, for a default that did not match),
+`Tests/EncoderTests/ArgumentsTests.swift` (`theDefaultAudioStreamIsFlagged`).

@@ -298,7 +298,7 @@ public enum Filter: Hashable, Sendable, Codable {
 }
 
 /// One presentation a ruleset makes of every entry: its profile, or none for the unqualified one,
-/// and the container it is written in.
+/// the container it is written in, and how its default audio track is chosen.
 public struct OutputPolicy: Hashable, Sendable, Codable {
     /// `mobile`, say; nil for the unqualified presentation.
     public var profile: String?
@@ -306,12 +306,22 @@ public struct OutputPolicy: Hashable, Sendable, Codable {
     /// other, since only Matroska is known to hold the layouts a recipe makes.
     public var container: String
 
+    /// How the output's default audio track is chosen; nil to keep the source's flags.
+    public var defaultAudio: DefaultAudio?
+
+    /// A way of choosing a default audio track.
+    public enum DefaultAudio: String, Hashable, Sendable, Codable {
+        /// The best main track in the title's original language: `RecipeResolver`.
+        case best
+    }
+
     /// The containers a ruleset may name.
     public static let containers: Set<String> = ["mkv", "matroska"]
 
-    public init(profile: String? = nil, container: String = "mkv") {
+    public init(profile: String? = nil, container: String = "mkv", defaultAudio: DefaultAudio? = nil) {
         self.profile = profile
         self.container = container
+        self.defaultAudio = defaultAudio
     }
 
     public var fileExtension: String { container == "matroska" ? "mkv" : container }

@@ -126,6 +126,21 @@ struct RulesetTextTests {
         #expect(try RulesetText(output).outputs.last?.output == OutputPolicy(profile: "mobile", container: "matroska"))
     }
 
+    @Test func anOutputsDefaultAudioIsSplicedIn() throws {
+        let text = try RulesetText(Self.household)
+        let position = try #require(text.outputs.firstIndex { $0.output == OutputPolicy() })
+        var output = text.outputs[position].output
+        output.defaultAudio = .best
+        #expect(
+            text.replacingOutput(position, with: output)
+                == Self.household.replacingOccurrences(
+                    of: #"<output container="mkv"/>"#,
+                    with: #"<output container="mkv" defaultAudio="best"/>"#
+                ),
+            "and nothing else differs"
+        )
+    }
+
     @Test func aDeletionTakesItsCommentsWithIt() throws {
         let deleted = try RulesetText(Self.household).deletingRule(0, of: .audio)
         #expect(!deleted.contains("Keep every lossless main mix"), "its comment goes with it")

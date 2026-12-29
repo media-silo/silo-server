@@ -568,7 +568,7 @@ private struct ReadingView: View {
             }
             Section("Outputs") {
                 ForEach(reading.outputs, id: \.self) { output in
-                    LabeledContent(output.profile ?? "unqualified", value: output.container)
+                    LabeledContent(output.profile ?? "unqualified", value: output.summary)
                 }
             }
         }
