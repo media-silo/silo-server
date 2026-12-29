@@ -67,7 +67,7 @@ package struct BindingIngestController {
             }
         let request: NewBinding = try Mapping.transcode(body)
         do {
-            let (binding, created) = try service.make(request.binding)
+            let (binding, created) = try service.make(try request.binding())
             let rendered = try Mapping.binding(binding, recipes: try service.binding(binding.id).recipes.map(\.id))
             return created ? .created(.init(body: .json(rendered))) : .ok(.init(body: .json(rendered)))
         } catch let bad as BadBinding {
@@ -141,9 +141,10 @@ private struct NewBinding: Decodable {
     var alternative: String?
     var tracks: [TrackMapping]?
     var chapters: [SmdSidecar.Chapter]?
+    var originalLanguage: String?
     var segments: [Binding.Segment]
 
-    var binding: Binding {
+    func binding() throws(BadBinding) -> Binding {
         Binding(
             library: library,
             containers: containers,
@@ -151,6 +152,7 @@ private struct NewBinding: Decodable {
             alternative: alternative,
             tracks: tracks ?? [],
             chapters: chapters ?? [],
+            originalLanguage: try BadBinding.originalLanguage(originalLanguage),
             segments: segments
         )
     }

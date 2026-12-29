@@ -87,6 +87,48 @@ public struct LanguageTag: Hashable, Sendable, CustomStringConvertible {
     }
 }
 
+extension LanguageTag {
+    /// A tag that must already be in its canonical form, as a producer or an operator's app sends one: a
+    /// mistake is refused, naming it, rather than quietly mended.
+    public init(canonical text: String) throws(LanguageTagError) {
+        guard let tag = LanguageTag(canonicalizing: text) else { throw .notATag(text) }
+        guard tag.description != "und" else { throw .unknown }
+        guard tag.description == text else { throw .notCanonical(text, canonical: tag.description) }
+        self = tag
+    }
+}
+
+public enum LanguageTagError: Error, Hashable, Sendable, CustomStringConvertible {
+    case notATag(String)
+    case unknown
+    case notCanonical(String, canonical: String)
+
+    public var description: String {
+        switch self {
+        case .notATag(let text): "\"\(text)\" is not a BCP 47 language tag"
+        case .unknown: "und is no language; an unknown one is left out"
+        case .notCanonical(let text, let canonical): "\"\(text)\" is not canonical; it is written \(canonical)"
+        }
+    }
+}
+
+/// As its text, read strictly.
+extension LanguageTag: Codable {
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        do {
+            try self.init(canonical: container.decode(String.self))
+        } catch let error as LanguageTagError {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: error.description)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(description)
+    }
+}
+
 extension Character {
     fileprivate var isASCIILetter: Bool { isASCII && isLetter }
     fileprivate var isASCIIDigit: Bool { isASCII && isNumber }

@@ -566,12 +566,16 @@ private struct Reader {
 
     func language(_ key: String) throws(InputSpecError) -> LanguageTag? {
         guard let text = try string(key) else { return nil }
-        guard let tag = LanguageTag(canonicalizing: text) else { throw refuse(key, expected: "a BCP 47 language tag") }
-        guard tag.description != "und" else { throw .unknownLanguage(field: at(key)) }
-        guard tag.description == text else {
-            throw .notCanonical(field: at(key), value: text, canonical: tag.description)
+        do throws(LanguageTagError) {
+            return try LanguageTag(canonical: text)
+        } catch {
+            switch error {
+            case .notATag: throw refuse(key, expected: "a BCP 47 language tag")
+            case .unknown: throw .unknownLanguage(field: at(key))
+            case .notCanonical(let text, let canonical):
+                throw .notCanonical(field: at(key), value: text, canonical: canonical)
+            }
         }
-        return tag
     }
 
     func strings(_ key: String) throws(InputSpecError) -> [String] {

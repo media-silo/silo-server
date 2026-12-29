@@ -76,4 +76,4 @@ Pinned by: `Tests/SiloKitTests/RulesetFileTests.swift` (`aRuleThatCannotBeReadIs
 `aRulesetSurvivesTheFile`), `Tests/SiloKitTests/FactsTests.swift`
 (`losslessIsAFunctionOfCodecAndProfile`), `Tests/SiloKitTests/BindingTests.swift` (`factsAreDerivedFromWhatWasObserved`), `Tests/SiloKitTests/LayerTests.swift` (`aRulePicksOneStreamByItsIndex`),
 `Tests/SiloTests/BindingRulesTests.swift` (`anExtraIsWhereItsContainerFilesItWhateverItsKind`).
-`audio.original` is pinned by nothing yet.
+`Tests/SiloKitTests/BindingTests.swift` (`aStreamIsOriginalInTheLanguageItsTitleWasMadeIn`), for `audio.original`.

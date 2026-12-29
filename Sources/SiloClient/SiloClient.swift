@@ -84,6 +84,8 @@ public struct SiloClient: Sendable, JobsAPI {
         public var alternative: String?
         public var tracks: [TrackMapping]
         public var chapters: [Chapter]
+        /// The language the title was made in.
+        public var originalLanguage: LanguageTag?
         public var segments: [Binding.Segment]
 
         public init(
@@ -93,6 +95,7 @@ public struct SiloClient: Sendable, JobsAPI {
             alternative: String? = nil,
             tracks: [TrackMapping] = [],
             chapters: [Chapter] = [],
+            originalLanguage: LanguageTag? = nil,
             segments: [Binding.Segment]
         ) {
             self.library = library
@@ -101,6 +104,7 @@ public struct SiloClient: Sendable, JobsAPI {
             self.alternative = alternative
             self.tracks = tracks
             self.chapters = chapters
+            self.originalLanguage = originalLanguage
             self.segments = segments
         }
     }

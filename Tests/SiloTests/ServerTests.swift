@@ -1295,6 +1295,79 @@ struct ServerTests {
         }
     }
 
+    /// A ruleset that keeps every stream but a dub's, whose audio it makes small.
+    static let smallDubs = #"""
+        <ruleset format="1" name="dubs"><video><copy/></video><audio id="dub"><when fact="audio.original" is="false"/>\#
+        <encode codec="aac" bitrate="160k"/></audio><audio id="rest"><copy/></audio><output container="mkv"/></ruleset>
+        """#
+
+    /// The language a title was made in tells an original from a dub, in the dry run and in a binding's
+    /// recipe alike, and without it nothing is called a dub.
+    @Test func theOriginalLanguageTellsADubFromAnOriginal() async throws {
+        try await withClient { client in
+            let stored = try await client.send(
+                "PUT",
+                "/v1/rulesets/dubs",
+                body: try JSONEncoder().encode(RulesetDocumentBody(name: "dubs", document: Self.smallDubs)),
+                headers: Self.operatorHeaders
+            )
+            #expect(stored.status == 201)
+            let input = #"""
+                { "format": 1, "duration": 60, "streams": [
+                  { "index": 0, "kind": "video", "codec": "h264", "width": 1920, "height": 1080 },
+                  { "index": 1, "kind": "audio", "codec": "ac3", "channels": 2, "language": "ja" },
+                  { "index": 2, "kind": "audio", "codec": "ac3", "channels": 2, "language": "en" } ] }
+                """#
+            func dryRun(_ language: String) async throws -> TestResponse {
+                try await client.send(
+                    "POST",
+                    "/v1/rulesets/dubs/resolve",
+                    body: Data(#"{ "inputs": [ \#(input) ]\#(language) }"#.utf8),
+                    headers: ["Content-Type": "application/json"]
+                )
+            }
+            let told = try await dryRun(#", "originalLanguage": "ja""#).json([Recipe].self)
+            #expect(told.first?.audio.map(\.rule) == ["rest", "dub"])
+            let untold = try await dryRun("").json([Recipe].self)
+            #expect(untold.first?.audio.map(\.rule) == ["rest", "rest"])
+            let refusedRun = try await dryRun(#", "originalLanguage": "jpn""#)
+            #expect(refusedRun.status == 400)
+            #expect(refusedRun.bodyText.contains("jpn"))
+
+            let source = try await client.send(
+                "POST",
+                "/v1/sources",
+                body: Data(#"{ "input": \#(input), "key": { "scheme": "discTitle", "value": "a dub" } }"#.utf8),
+                headers: Self.operatorHeaders
+            ).json(SourceBody.self)
+            func bind(_ language: String) async throws -> TestResponse {
+                try await client.send(
+                    "POST",
+                    "/v1/bindings",
+                    body: Self.bindingBody(source: source.id, originalLanguage: language),
+                    headers: Self.operatorHeaders
+                )
+            }
+            let refused = try await bind("jpn")
+            #expect(refused.status == 400)
+            #expect(refused.bodyText.contains("jpn"), "named in the refusal")
+
+            let made = try await bind("ja")
+            #expect(made.status == 201)
+            let binding = try made.json(BindingBody.self)
+            let read = try await client.get("/v1/bindings/\(binding.id)").json(BindingBody.self)
+            #expect(read.originalLanguage == "ja")
+            let applied = try await client.send(
+                "POST",
+                "/v1/bindings/\(binding.id)/recipes",
+                body: Self.application("dubs"),
+                headers: Self.operatorHeaders
+            )
+            let recipe = try SiloClient.decoder.decode([StoredRecipe].self, from: applied.body).first
+            #expect(recipe?.facts.audio.map(\.original) == [true, false])
+        }
+    }
+
     /// The last walk is read behind the gate, since its findings name paths inside the library, and
     /// nothing starts a walk on request.
     @Test func aScanIsAnOperatorsToo() async throws {
@@ -2516,6 +2589,7 @@ extension ServerTests {
     struct BindingBody: Decodable {
         var id: String
         var segments: [Binding.Segment]
+        var originalLanguage: String?
         var recipes: [String]
     }
     struct StoredRecipeBody: Decodable {
@@ -2547,13 +2621,15 @@ extension ServerTests {
         chapters: (Int, Int)? = nil,
         item: String = "part2",
         documents: [String] = Self.documents,
-        names: String = "[]"
+        names: String = "[]",
+        originalLanguage: String? = nil
     ) -> Data {
         let documents = String(decoding: try! JSONEncoder().encode(documents), as: UTF8.self)
         let span = chapters.map { #", "chapters": { "from": \#($0.0), "to": \#($0.1) }"# } ?? ""
+        let language = originalLanguage.map { #""originalLanguage": "\#($0)","# } ?? ""
         return Data(
             """
-            { "library": "main", "containers": \(documents), "item": "\(item)",
+            { "library": "main", "containers": \(documents), "item": "\(item)", \(language)
               "tracks": [ { "feature": "commentary1", "audio": 2 } ], "chapters": \(names),
               "segments": [ { "source": "\(source)"\(span) } ] }
             """.utf8

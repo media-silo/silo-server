@@ -143,6 +143,7 @@ public enum FactKey: String, Hashable, Sendable, Codable, CaseIterable {
     case audioRegion = "audio.region"
     case audioRole = "audio.role"
     case audioCore = "audio.core"
+    case audioOriginal = "audio.original"
     case subtitleIndex = "subtitle.index"
     case subtitleCodec = "subtitle.codec"
     case subtitleLanguage = "subtitle.language"
@@ -157,7 +158,7 @@ public enum FactKey: String, Hashable, Sendable, Codable, CaseIterable {
         case .videoCodec, .videoWidth, .videoHeight, .videoFrameRate, .videoInterlaced, .videoHDR, .videoBitDepth:
             .video
         case .audioIndex, .audioCodec, .audioLossless, .audioChannels, .audioLanguage, .audioScript, .audioRegion,
-            .audioRole, .audioCore:
+            .audioRole, .audioCore, .audioOriginal:
             .audio
         case .subtitleIndex, .subtitleCodec, .subtitleLanguage, .subtitleScript, .subtitleRegion, .subtitleForced:
             .subtitle
@@ -189,7 +190,7 @@ public enum FactKey: String, Hashable, Sendable, Codable, CaseIterable {
         case .format: SourceFormat.allCases.map(\.rawValue)
         case .videoHDR: HDRKind.allCases.map(\.rawValue)
         case .audioRole: AudioRole.allCases.map(\.rawValue)
-        case .extra, .videoInterlaced, .audioLossless, .audioCore, .subtitleForced: ["true", "false"]
+        case .extra, .videoInterlaced, .audioLossless, .audioCore, .audioOriginal, .subtitleForced: ["true", "false"]
         default: nil
         }
     }
@@ -335,7 +336,7 @@ extension SourceFacts {
         case .videoCodec, .videoWidth, .videoHeight, .videoFrameRate, .videoInterlaced, .videoHDR, .videoBitDepth:
             return video.map { $0.value(key) } ?? .absent
         case .audioIndex, .audioCodec, .audioLossless, .audioChannels, .audioLanguage, .audioScript, .audioRegion,
-            .audioRole, .audioCore:
+            .audioRole, .audioCore, .audioOriginal:
             return audioFacts(stream).map { $0.value(key) } ?? .absent
         case .subtitleIndex, .subtitleCodec, .subtitleLanguage, .subtitleScript, .subtitleRegion, .subtitleForced:
             return subtitleFacts(stream).map { $0.value(key) } ?? .absent
@@ -393,6 +394,7 @@ extension AudioFacts {
         case .audioRegion: region.map(FactValue.text) ?? .absent
         case .audioRole: .text(role.rawValue)
         case .audioCore: .flag(core)
+        case .audioOriginal: original.map(FactValue.flag) ?? .absent
         default: .absent
         }
     }

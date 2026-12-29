@@ -8,7 +8,7 @@ import SmdKit
 /// from the binding that says what the file is, and from the output being made — and a rule reads
 /// them and never writes them. `Silo.md`, principle 3; `Ingestion.md`, *Observed and derived*.
 ///
-/// The derived facts, `lossless`, `role` and `core`, are each derived in exactly one place, so that
+/// The derived facts, `lossless`, `role`, `core` and `original`, are each derived in exactly one place, so that
 /// every caller agrees.
 public struct SourceFacts: Hashable, Sendable, Codable {
     /// The item's kind from the binding: episode, movie, featurette and the other extra types. Nil
@@ -124,6 +124,8 @@ public struct AudioFacts: Hashable, Sendable, Codable {
     /// The lossy core a producer extracted from inside a lossless track, kept as a stream of its
     /// own. The same audio again, smaller and worse; a rule may want to drop it.
     public var core: Bool
+    /// Whether the stream is in the language its title was made in. Nil when either is unknown.
+    public var original: Bool?
     public var title: String?
 
     public init(
@@ -139,6 +141,7 @@ public struct AudioFacts: Hashable, Sendable, Codable {
         region: String? = nil,
         role: AudioRole = .main,
         core: Bool = false,
+        original: Bool? = nil,
         title: String? = nil
     ) {
         self.index = index
@@ -153,6 +156,7 @@ public struct AudioFacts: Hashable, Sendable, Codable {
         self.region = region
         self.role = role
         self.core = core
+        self.original = original
         self.title = title
     }
 }
@@ -228,6 +232,14 @@ extension AudioFacts {
 }
 
 extension AudioFacts {
+    /// Whether a stream is in its title's original language. Only the primary languages are compared,
+    /// so `en-GB` is `en`; nil when either is unknown, since a stream that may be the original is not
+    /// to be taken for a dub.
+    public static func isOriginal(_ language: LanguageTag?, of original: LanguageTag?) -> Bool? {
+        guard let language, let original else { return nil }
+        return language.language == original.language
+    }
+
     /// The stream's language as one tag again, for a person to read: `es-419`.
     public var languageTag: String? {
         language.map { ([$0] + [script, region].compactMap { $0 }).joined(separator: "-") }

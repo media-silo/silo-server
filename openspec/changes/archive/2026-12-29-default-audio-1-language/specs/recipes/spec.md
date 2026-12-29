@@ -20,4 +20,4 @@ none.
 - **WHEN** a stream has no language, or its binding no original language
 - **THEN** its `original` is absent, and a rule testing `<when fact="audio.original" is="false"/>` does not hold
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloKitTests/BindingTests.swift` (`aStreamIsOriginalInTheLanguageItsTitleWasMadeIn`).

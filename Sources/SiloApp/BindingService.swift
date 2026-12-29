@@ -144,7 +144,8 @@ package struct BindingService: Sendable {
                 kind: entry.kind,
                 extra: entry.extra,
                 profile: output.profile,
-                duration: entry.joined.duration
+                duration: entry.joined.duration,
+                originalLanguage: binding.originalLanguage
             )
             do throws(ResolutionError) {
                 let recipe = try RecipeResolver.resolve(facts, with: ruleset, layers: layers, mappings: binding.tracks)
@@ -342,7 +343,18 @@ extension BindingService {
             kind: entry.kind,
             extra: entry.extra,
             profile: profile,
-            duration: entry.joined.duration
+            duration: entry.joined.duration,
+            originalLanguage: binding.originalLanguage
         )
+    }
+}
+
+extension BadBinding {
+    /// The original language a request gives, refused as an input spec's languages are.
+    static func originalLanguage(_ text: String?) throws(BadBinding) -> LanguageTag? {
+        guard let text else { return nil }
+        do { return try LanguageTag(canonical: text) } catch {
+            throw BadBinding(reason: "originalLanguage: \(error.description)")
+        }
     }
 }

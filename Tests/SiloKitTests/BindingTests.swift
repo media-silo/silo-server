@@ -208,4 +208,47 @@ struct BindingTests {
         #expect(SourceFacts(input: sdr).video?.hdr == nil)
         #expect(SourceFacts(input: spec).audio[4].role == .commentary, "the commentary mark, when no feature is mapped")
     }
+
+    /// An original and a dub are told apart by the primary language alone, and a stream that may be
+    /// either is called neither.
+    @Test func aStreamIsOriginalInTheLanguageItsTitleWasMadeIn() throws {
+        func originals(_ tags: [String?], of title: String?) -> [FactValue] {
+            let spec = InputSpec(
+                streams: tags.enumerated().map { position, tag in
+                    InputSpec.Stream(
+                        index: position,
+                        kind: .audio,
+                        codec: "ac3",
+                        channels: 2,
+                        language: tag.flatMap(LanguageTag.init(canonicalizing:))
+                    )
+                }
+            )
+            let facts = SourceFacts(input: spec, originalLanguage: title.flatMap(LanguageTag.init(canonicalizing:)))
+            return tags.indices.map { facts.value(.audioOriginal, for: .audio($0 + 1)) }
+        }
+        #expect(originals(["ja", "en-US"], of: "ja") == [.flag(true), .flag(false)])
+        #expect(originals(["en-GB", "en"], of: "en") == [.flag(true), .flag(true)], "a region that differs")
+        #expect(originals([nil, "en"], of: "ja") == [.absent, .flag(false)], "a stream with no language")
+        #expect(originals(["ja", nil], of: nil) == [.absent, .absent], "a title with none")
+        #expect(!Condition(.audioOriginal, .equal("false")).holds(.absent), "an unknown is not a dub")
+
+        #expect(FactKey.audioOriginal.values == ["true", "false"])
+        let xml = #"""
+            <ruleset format="1" name="t"><audio id="dub"><when fact="audio.original" is="false"/><drop/></audio></ruleset>
+            """#
+        let rules = try RulesetFile.ruleset(from: Data(xml.utf8)).rules
+        #expect(rules.map(\.conditions) == [[Condition(.audioOriginal, .equal("false"))]])
+    }
+
+    @Test func aBindingsOriginalLanguageIsPartOfItsRecord() throws {
+        var binding = Binding(library: "main", containers: [], item: "part1", segments: [Binding.Segment(source: "s")])
+        let old = try JSONEncoder().encode(binding)
+        #expect(!String(decoding: old, as: UTF8.self).contains("originalLanguage"), "as a record made before it was")
+        #expect(try JSONDecoder().decode(Binding.self, from: old).originalLanguage == nil)
+        binding.originalLanguage = LanguageTag(canonicalizing: "ja")
+        let record = try JSONEncoder().encode(binding)
+        #expect(String(decoding: record, as: UTF8.self).contains(#""originalLanguage":"ja""#))
+        #expect(try JSONDecoder().decode(Binding.self, from: record) == binding)
+    }
 }

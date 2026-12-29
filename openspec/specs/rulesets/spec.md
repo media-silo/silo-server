@@ -218,6 +218,7 @@ scope, where it describes the stream being decided.
 | `audio.region` | audio | text | the region, such as `GB`, `BR` or `419`; absent when the tag names none | the region subtag of the input spec's language tag |
 | `audio.role` | audio | text | what the stream is for: `main`, `commentary`, `isolatedMusic`, `descriptive` or `other` | derived from the binding's feature map, then the input spec's marks |
 | `audio.core` | audio | flag | whether the stream is the lossy core extracted from inside a lossless track | derived from the input spec's `coreOf` |
+| `audio.original` | audio | flag | whether the stream is in the language its title was made in; absent when either language is unknown | derived from the input spec's language tag and the binding's original language |
 | `subtitle.index` | subtitle | number | as `audio.index`, among the subtitle streams | as `audio.index` |
 | `subtitle.codec` | subtitle | text | the codec as `ffmpeg` names it: `hdmv_pgs_subtitle`, `dvd_subtitle`, `subrip`, … | the input spec |
 | `subtitle.language` | subtitle | text | as `audio.language` | as `audio.language` |
@@ -261,6 +262,7 @@ Pinned by: `Tests/SiloKitTests/RulesetFileTests.swift` (`aRuleThatCannotBeReadIs
 `aRulesetSurvivesTheFile`), `Tests/SiloKitTests/FactsTests.swift`
 (`losslessIsAFunctionOfCodecAndProfile`), `Tests/SiloKitTests/BindingTests.swift` (`factsAreDerivedFromWhatWasObserved`), `Tests/SiloKitTests/LayerTests.swift` (`aRulePicksOneStreamByItsIndex`),
 `Tests/SiloTests/BindingRulesTests.swift` (`anExtraIsWhereItsContainerFilesItWhateverItsKind`).
+`Tests/SiloKitTests/BindingTests.swift` (`aStreamIsOriginalInTheLanguageItsTitleWasMadeIn`), for `audio.original`.
 
 ### Requirement: A condition applies exactly one of seven operators
 A `<when>` SHALL carry exactly one operator attribute besides `fact`:
