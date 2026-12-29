@@ -135,3 +135,11 @@ deltas in `openspec/changes/`, as that README describes.
   several now has, numbered from one across its segments; a binding also names audio and subtitle tracks,
   each titled by the binding, then by its feature, then by a copied stream's own title; the names go to
   the node with the claim and not in the recipe, the rip is left as it is, and a name never fails a job.
+- [Two passes](TwoPass.md) — a video's encode may say `passes="2"`, so that a rule can aim at an average
+  bitrate as HandBrake's multi-pass presets do; the silo spells the passes for each encoder it knows, since
+  `ffmpeg`'s own option does nothing for `libx265`, refuses the rest when the ruleset is read, and gives the
+  job only to a node that can run them.
+- [Default audio](DefaultAudio.md) — a binding says the language its title was made in, chosen by the
+  operator in the ingestion app; a rule can test whether an audio stream is in it; and a ruleset's output may
+  ask for its default audio track to be the best main one in that language, scored by the codec and channels
+  the output will have, unless the entry's own rules name another.
