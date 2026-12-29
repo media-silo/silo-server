@@ -32,4 +32,5 @@ second's, take no chapters file, and end `-f null -`. The options SHALL be, addr
 - **WHEN** a recipe's video is copied, or encoded with no `passes`
 - **THEN** it gives one argument list, the same as it gave before
 
-Pinned by: nothing yet.
+Pinned by: `Tests/EncoderTests/ArgumentsTests.swift` (`twoPassesAreTwoArgumentLists`), `Tests/EncoderTests/IntegrationTests.swift`
+(`twoPassesMeasureAndThenEncode`, for what `ffmpeg` makes of them).

@@ -327,7 +327,8 @@ Pinned by: `Tests/SiloTests/JobTests.swift` (`aJobGoesFromResolvedToPlaced`), `T
 
 ### Requirement: A job is made from a resolved recipe whose sources can be had
 `POST /v1/jobs` with a recipe's id, behind the ingest gate, SHALL commit the recipe, make the job
-`pending` with the recipe's encoders sorted as its requirements, and answer 201 with it; with
+`pending` with the recipe's encoders, and `two-pass` when its video takes two passes, sorted as its
+requirements, and answer 201 with it; with
 `trial`, the job SHALL be a trial job, which only the operator's token SHALL make: a node's token asking
 for one SHALL be 403, and make nothing. It SHALL be
 404 for a recipe the silo does not have; and 409 naming the source when a source of the recipe's
@@ -369,7 +370,13 @@ SHALL be answered with it. A job SHALL NOT be made any other way.
 - **WHEN** an approved node granted `ingest` asks for a trial job from a resolved recipe
 - **THEN** the answer is 403, no job is made, and the recipe stays resolved
 
+#### Scenario: a job of two passes
+- **WHEN** a job is made from a recipe encoding its video with `libx265` in two passes and its audio as FLAC
+- **THEN** its requirements are `flac`, `libx265` and `two-pass`, and a node that offers only the encoders is
+  not given it
+
 Pinned by: `Tests/SiloTests/JobTests.swift` (`aJobIsMadeOnlyFromAResolvedRecipeWhoseSourcesCanBeHad`), `Tests/SiloTests/ServerTests.swift` (`yJobsAreMadeFromRecipesClaimedAndPlacedOverTheAPI`). `Tests/SiloTests/JobTests.swift` (`aTrialIsKeptApartFromTheLibraryAndNeverPlaced`), `Tests/SiloTests/ServerTests.swift` (`yTrialsAreListedServedAndDeletedOverTheAPI`), for a trial. `Tests/SiloTests/RepeatTests.swift` (`aJobMadeAgainIsTheJobAsItStands`, `oneJobAskedForTwiceAtOnceIsMadeOnce`), for a request for a committed recipe's job. `Tests/SiloTests/ServerTests+Permissions.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`), for a node.
+`Tests/SiloTests/JobTests.swift` (`twoPassesAreOneJobOfANodeThatOffersThem`), for a job of two passes.
 
 ### Requirement: Placement writes a binding's rules before the presentation names them
 Placing a job's output SHALL, when the job's binding has rules kept in the silo's state, write every

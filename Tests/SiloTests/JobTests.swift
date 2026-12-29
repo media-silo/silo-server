@@ -706,6 +706,87 @@ struct WorkerTests {
         #expect(failed.failure == "cancelled", "a stop is a cancel, not ffmpeg's exit status")
     }
 
+    /// A resolved recipe of the two-second sample whose video takes two passes with `libx264`.
+    static func twoPassRecipe(
+        _ bench: JobServiceTests.Bench,
+        ffmpeg: FFmpeg,
+        ffprobe: FFprobe
+    ) async throws
+        -> StoredRecipe
+    {
+        let rules = #"""
+            <ruleset format="1" name="household"><video>\#
+            <encode codec="libx264" preset="ultrafast" bitrate="200k" passes="2"/></video>\#
+            <audio><copy/></audio><subtitle><copy/></subtitle><output container="mkv"/></ruleset>
+            """#
+        _ = try bench.rulesets.store(Data(rules.utf8), as: "household", basedOn: 1)
+        let sample = bench.root.appendingPathComponent("sample.mkv")
+        try await Self.sample(sample, with: ffmpeg)
+        return try bench.resolved(
+            input: InputSpec(probe: try await ffprobe.probe(sample)),
+            copy: FileRef(holder: "embedded", url: sample, path: sample.path, secret: "")
+        )
+    }
+
+    /// A job of two passes is given only to a node that offers them, which encodes it as one job and
+    /// keeps nothing of what the first pass measured.
+    @Test func twoPassesAreOneJobOfANodeThatOffersThem() async throws {
+        let bench = try JobServiceTests.Bench()
+        defer { bench.remove() }
+        let ffmpeg = try FFmpeg()
+        let ffprobe = try FFprobe()
+        let resolved = try await Self.twoPassRecipe(bench, ffmpeg: ffmpeg, ffprobe: ffprobe)
+        let job = try bench.service.make(from: resolved.id).job
+        #expect(job.requirements == ["libx264", "two-pass"])
+        #expect(
+            try await bench.service.claim(node: "older", capabilities: try await ffmpeg.encoders()) == nil,
+            "a node that offers only its encoders would make it in one pass"
+        )
+
+        #expect(try await Self.worker(bench, ffmpeg: ffmpeg, ffprobe: ffprobe).runOnce() == true)
+        let encoded = try bench.service.job(job.id)
+        #expect(encoded.state == .encoded, "\(encoded.failure ?? "")")
+        #expect(encoded.result?.streams == ["video h264", "audio flac", "audio flac"])
+        let left = try FileManager.default.contentsOfDirectory(
+            atPath: bench.root.appendingPathComponent("work").path
+        )
+        #expect(!left.contains("\(job.id).passes"))
+    }
+
+    /// A cancel in the first pass ends the encode there. The ffmpeg here notes each run, leaves a file
+    /// where the statistics go as a first pass does, and sleeps.
+    @Test(.timeLimit(.minutes(1))) func aCancelInTheFirstPassStartsNoSecond() async throws {
+        let bench = try JobServiceTests.Bench()
+        defer { bench.remove() }
+        let real = try FFmpeg()
+        let ffprobe = try FFprobe()
+        let resolved = try await Self.twoPassRecipe(bench, ffmpeg: real, ffprobe: ffprobe)
+        let job = try bench.service.make(from: resolved.id).job
+        let passes = bench.root.appendingPathComponent("work/\(job.id).passes")
+        let runs = bench.root.appendingPathComponent("runs")
+        let slow = bench.root.appendingPathComponent("ffmpeg")
+        try """
+        #!/bin/sh
+        case " $* " in *" -encoders "*) exec '\(real.executable.path)' "$@" ;; esac
+        touch '\(passes.path)/statistics-0.log'
+        echo run >> '\(runs.path)'
+        exec sleep 600
+        """.write(to: slow, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: slow.path)
+
+        let worker = Self.worker(bench, ffmpeg: try FFmpeg(executable: slow), ffprobe: ffprobe)
+        let running = Task { try await worker.runOnce() }
+        while !FileManager.default.fileExists(atPath: runs.path) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(FileManager.default.fileExists(atPath: passes.path))
+        running.cancel()
+        #expect(try await running.value == true)
+        #expect(try bench.service.job(job.id).failure == "cancelled")
+        #expect(try String(contentsOf: runs, encoding: .utf8) == "run\n")
+        #expect(!FileManager.default.fileExists(atPath: passes.path), "what was measured goes with the job")
+    }
+
     @Test func aSpanOfOneHeldSourceAndAWholeFetchedOneAreEncodedAsOneInput() async throws {
         let bench = try JobServiceTests.Bench()
         defer { bench.remove() }

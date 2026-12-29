@@ -142,14 +142,20 @@ struct Encode: AsyncParsableCommand {
         guard !dryRun, let output else { return }
         let outputURL = URL(fileURLWithPath: output)
         let ffmpeg = try FFmpeg()
-        let arguments = recipe.ffmpegArguments(input: inputURL, output: outputURL)
-        let duration = facts.duration
-        try await ffmpeg.run(arguments) { progress in
+        // Where a first pass of two keeps what it measures; empty for an encode of one.
+        let statistics = FileManager.default.temporaryDirectory
+            .appendingPathComponent("silo-ctl-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: statistics, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: statistics) }
+        let passes = try recipe.ffmpegPasses(
+            input: .file(inputURL),
+            output: outputURL,
+            statistics: statistics.appendingPathComponent("statistics")
+        )
+        try await ffmpeg.run(passes: passes, duration: facts.duration) { progress, fraction in
             var line = "encoding"
-            if let seconds = progress.seconds {
-                if let duration, duration > 0 { line += String(format: " %3.0f%%", min(100, seconds / duration * 100)) }
-                line += String(format: " %.1fs", seconds)
-            }
+            if let fraction { line += String(format: " %3.0f%%", fraction * 100) }
+            if let seconds = progress.seconds { line += String(format: " %.1fs", seconds) }
             if let fps = progress.fps { line += String(format: " %.0f fps", fps) }
             if let speed = progress.speed { line += String(format: " %.2fx", speed) }
             FileHandle.standardError.write(Data(("\r" + line.padding(toLength: 60, withPad: " ", startingAt: 0)).utf8))

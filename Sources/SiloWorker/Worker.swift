@@ -76,10 +76,10 @@ public actor Worker: Service {
         self.logger = logger
     }
 
-    /// The encoders this node's `ffmpeg` has, found once.
+    /// What this node offers when it claims: the encoders its `ffmpeg` has, found once, and two passes.
     public func capabilities() async throws -> Set<String> {
         if let capabilities { return capabilities }
-        let found = try await ffmpeg.encoders()
+        let found = try await ffmpeg.encoders().union([Recipe.twoPassCapability])
         capabilities = found
         return found
     }
@@ -158,11 +158,23 @@ public actor Worker: Service {
 
         let output = configuration.workFolder.appendingPathComponent("\(job.id).\(recipe.output.fileExtension)")
         try? FileManager.default.removeItem(at: output)
+        // What a first pass measured is of use to this run alone, however it ends.
+        let passes = configuration.workFolder.appendingPathComponent("\(job.id).passes", isDirectory: true)
+        try? FileManager.default.removeItem(at: passes)
+        defer { try? FileManager.default.removeItem(at: passes) }
+        if recipe.takesTwoPasses {
+            try FileManager.default.createDirectory(at: passes, withIntermediateDirectories: true)
+        }
 
         do {
             try await encode(
                 job.id,
-                recipe.ffmpegArguments(input: input, chapters: chapters, output: output),
+                recipe.ffmpegPasses(
+                    input: input,
+                    chapters: chapters,
+                    output: output,
+                    statistics: passes.appendingPathComponent("statistics")
+                ),
                 duration: facts.duration
             )
         } catch  where Task.isCancelled {
@@ -208,7 +220,7 @@ public actor Worker: Service {
     /// back is how a cancel arrives. Both are the group's own children, so cancelling the task that
     /// runs this cancels the encode too, which terminates ffmpeg. A report lost in transport is sent
     /// again while the encode runs on, until the lease the last answered report renewed would lapse.
-    private func encode(_ job: String, _ arguments: [String], duration: Double?) async throws {
+    private func encode(_ job: String, _ passes: [[String]], duration: Double?) async throws {
         let api = self.api
         let ffmpeg = self.ffmpeg
         let logger = self.logger
@@ -218,10 +230,10 @@ public actor Worker: Service {
         let latest = ProgressBox()
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
-                try await ffmpeg.run(arguments) { progress in
+                try await ffmpeg.run(passes: passes, duration: duration) { progress, fraction in
                     latest.update(
                         JobProgress(
-                            fraction: duration.flatMap { total in progress.seconds.map { min(1, $0 / total) } },
+                            fraction: fraction,
                             seconds: progress.seconds,
                             fps: progress.fps,
                             speed: progress.speed

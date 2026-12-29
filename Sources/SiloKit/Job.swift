@@ -13,7 +13,8 @@ public struct Job: Identifiable, Hashable, Sendable, Codable {
     public var updatedAt: Date
     /// The committed recipe the job runs, by id.
     public var recipe: String
-    /// The encoders the recipe needs; a node claims only what its `ffmpeg` can do.
+    /// What the recipe needs of a node, its encoders and whether it takes two passes; a node claims only
+    /// what it can do.
     public var requirements: [String]
     public var attempts: [Attempt]
     public var lease: Lease?

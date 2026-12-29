@@ -263,6 +263,7 @@ private struct RuleEditor: View {
     @State private var preset = ""
     @State private var crf = ""
     @State private var bitrate = ""
+    @State private var twoPasses = false
     @State private var channels = ""
     @State private var pixelFormat = ""
 
@@ -368,6 +369,7 @@ private struct RuleEditor: View {
                         if takes(.bitrate) {
                             TextField("Bitrate", text: $bitrate, prompt: Text(edit.scope == .video ? "8M" : "96k"))
                         }
+                        if offersTwoPasses { Toggle("Two passes", isOn: $twoPasses) }
                         if takes(.channels) { TextField("Channels", text: $channels) }
                         if takes(.pixelFormat) { TextField("Pixel format", text: $pixelFormat) }
                         if edit.scope.settings(forCodec: codec).isEmpty {
@@ -417,6 +419,7 @@ private struct RuleEditor: View {
             preset = settings.preset ?? ""
             crf = settings.crf.map(String.init) ?? ""
             bitrate = settings.bitrate ?? ""
+            twoPasses = settings.passes == .two
             channels = settings.channels.map(String.init) ?? ""
             pixelFormat = settings.pixelFormat ?? ""
         }
@@ -425,6 +428,15 @@ private struct RuleEditor: View {
     /// Whether the encode's codec takes the setting, and so shows its field.
     private func takes(_ setting: EncodeSetting) -> Bool {
         edit.scope.settings(forCodec: codec.trimmingCharacters(in: .whitespaces)).contains(setting)
+    }
+
+    /// Whether the encode as the fields have it can take two passes, and so shows the choice.
+    private var offersTwoPasses: Bool {
+        edit.scope.offersTwoPasses(
+            forCodec: codec.trimmingCharacters(in: .whitespaces),
+            bitrate: bitrate,
+            crf: crf
+        )
     }
 
     /// What the fields say is wrong, before the reader is asked.
@@ -463,6 +475,7 @@ private struct RuleEditor: View {
             settings.preset = takes(.preset) && !preset.isEmpty ? preset : nil
             settings.crf = takes(.crf) ? Int(crf) : nil
             settings.bitrate = takes(.bitrate) && !bitrate.isEmpty ? bitrate : nil
+            settings.passes = offersTwoPasses && twoPasses ? .two : nil
             settings.channels = takes(.channels) ? Int(channels) : nil
             settings.pixelFormat = takes(.pixelFormat) && !pixelFormat.isEmpty ? pixelFormat : nil
             made = .encode(settings)

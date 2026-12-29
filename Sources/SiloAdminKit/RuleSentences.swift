@@ -91,6 +91,7 @@ extension Action {
             [
                 "codec is \(scope.codec(ofEncoder: settings.codec))",
                 settings.bitrate.map { "bitrate is \($0)" },
+                settings.passes.map { "passes is \($0.rawValue)" },
                 settings.crf.map { "crf is \($0)" },
                 settings.preset.map { "preset is \($0)" },
                 settings.channels.map { "channels is \($0)" },
@@ -157,6 +158,12 @@ extension Scope {
             Self.isLossless(self.codec(ofEncoder: encoder(forCodec: codec))) ? [.channels] : [.bitrate, .channels]
         case .subtitle: []
         }
+    }
+
+    /// Whether an encode to `codec`, named as `settings(forCodec:)` takes it, can take two passes with
+    /// this bitrate and CRF, each empty for none: what the ruleset's reader would not refuse.
+    public func offersTwoPasses(forCodec codec: String, bitrate: String, crf: String) -> Bool {
+        self == .video && !bitrate.isEmpty && crf.isEmpty && TwoPassEncoder(rawValue: encoder(forCodec: codec)) != nil
     }
 
     private static func isLossless(_ codec: String) -> Bool {

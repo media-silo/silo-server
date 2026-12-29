@@ -4469,6 +4469,9 @@ components:
           type: integer
         bitrate:
           type: string
+        passes:
+          type: integer
+          description: 2 for a video encoded to its bitrate in two passes; absent for one.
         channels:
           type: integer
         pixelFormat:

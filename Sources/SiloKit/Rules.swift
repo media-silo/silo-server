@@ -236,6 +236,9 @@ public struct EncodeSettings: Hashable, Sendable, Codable {
     public var crf: Int?
     /// As `ffmpeg` takes it: `160k`.
     public var bitrate: String?
+    /// How many passes a video encode takes to reach its bitrate, when more than one. The reader
+    /// refuses it where they cannot be made: `TwoPassEncoder`.
+    public var passes: Passes?
     public var channels: Int?
     public var pixelFormat: String?
     public var filters: [Filter]
@@ -248,6 +251,7 @@ public struct EncodeSettings: Hashable, Sendable, Codable {
         preset: String? = nil,
         crf: Int? = nil,
         bitrate: String? = nil,
+        passes: Passes? = nil,
         channels: Int? = nil,
         pixelFormat: String? = nil,
         filters: [Filter] = [],
@@ -257,11 +261,25 @@ public struct EncodeSettings: Hashable, Sendable, Codable {
         self.preset = preset
         self.crf = crf
         self.bitrate = bitrate
+        self.passes = passes
         self.channels = channels
         self.pixelFormat = pixelFormat
         self.filters = filters
         self.options = options
     }
+}
+
+extension EncodeSettings {
+    /// The passes an encode may ask for. One is what an encode takes when it asks for none.
+    public enum Passes: Int, Hashable, Sendable, Codable {
+        case two = 2
+    }
+}
+
+/// An encoder the silo knows how to run twice, by `ffmpeg`'s name: each is told of its passes in a way
+/// of its own, and one that is not known may ignore what it is told. `TwoPass.md`.
+public enum TwoPassEncoder: String, Hashable, Sendable, CaseIterable {
+    case libx264, libx265
 }
 
 public enum Filter: Hashable, Sendable, Codable {

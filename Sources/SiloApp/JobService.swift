@@ -108,7 +108,7 @@ package struct JobService: Service, JobsAPI {
         }
         // The job is found or made under the job store's lock, before the recipe is committed, so
         // that of two copies sent at once the second finds the first's job.
-        let made = try jobs.insert(Job(recipe: id, requirements: recipe.recipe.encoders.sorted(), trial: trial)) {
+        let made = try jobs.insert(Job(recipe: id, requirements: recipe.recipe.requirements.sorted(), trial: trial)) {
             $0.recipe == id
         }
         guard made.created else { return (try kind(of: made.job, asked: trial), false) }
