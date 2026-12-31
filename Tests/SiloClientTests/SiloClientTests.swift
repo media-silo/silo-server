@@ -172,6 +172,24 @@ struct SiloClientTests {
         #expect(body?["name"] == "Living Room Silo")
     }
 
+    @Test func aFeatureIsDeclaredOnItsContainer() async throws {
+        let seen = Mutex<(request: URLRequest, body: Data?)?>(nil)
+        let client = Self.client(token: "producer") { request in
+            seen.withLock { $0 = (request, Self.body(of: request)) }
+            return (201, Data(#"{"id":"commentary1","type":"commentary","title":"Cast & Crew"}"#.utf8))
+        }
+
+        let feature = try await client.declareFeature("commentary", title: "Cast & Crew", on: "e1", in: "tv")
+
+        #expect(feature.id == "commentary1" && feature.type == "commentary" && feature.title == "Cast & Crew")
+        let sent = try #require(seen.withLock { $0 })
+        #expect(sent.request.httpMethod == "POST")
+        #expect(sent.request.url?.path == "/v1/libraries/tv/containers/e1/features")
+        #expect(sent.request.value(forHTTPHeaderField: "Authorization") == "Bearer producer")
+        let body = try JSONSerialization.jsonObject(with: try #require(sent.body)) as? [String: String]
+        #expect(body == ["type": "commentary", "title": "Cast & Crew"])
+    }
+
     @Test func aStagedSetupRefusesWithTheStandingStagesWindow() async throws {
         let client = Self.client { _ in
             (409, Data(#"{"confirmBy":"2026-09-24T10:10:00Z"}"#.utf8))

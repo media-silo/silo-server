@@ -5,7 +5,6 @@ import Foundation
 import Logging
 import OpenAPIRuntime  // swiftlint:disable:this unused_import
 import SiloAPI
-import SiloLibrary
 import SiloStore
 import SmdKit
 import SmdSidecar
