@@ -269,6 +269,35 @@ struct LibrariesTests {
         )
     }
 
+    /// A feature declared leaves the files the library holds of the container as they were.
+    @Test func aFeatureIsDeclaredBesideWhatTheLibraryHolds() async throws {
+        let bench = try Bench()
+        defer { bench.remove() }
+        let library = bench.present
+        try Placer.apply(try Self.placement(into: library.root, from: bench.root))
+        try bench.libraries.walkAtBoot()
+        let before = try #require(try bench.index.sidecar(Self.serial.id, in: "main"))
+        let held = try bench.index.presentations(of: Self.serial.id, in: "main")
+        #expect(!held.isEmpty)
+
+        let (feature, created) = try await FeatureDeclaration.declare(
+            .isolatedMusic,
+            title: "  ",
+            on: Self.serial.id,
+            in: library,
+            libraries: bench.libraries,
+            index: bench.index
+        )
+        #expect(created && feature.title == nil, "a blank title is none")
+        let row = try #require(try bench.index.container(Self.serial.id, in: "main"))
+        let after = try SidecarFile.sidecar(
+            from: Data(contentsOf: library.root.appendingPathComponent("\(row.folder)/container.smd"))
+        )
+        #expect(after.container.features == before.container.features + [feature])
+        #expect(after.presentations == before.presentations)
+        #expect(try bench.index.presentations(of: Self.serial.id, in: "main").map(\.id) == held.map(\.id))
+    }
+
     /// An edit that renames a folder reads what moved, with everything beneath it, and the parent that
     /// records it, and nothing else: a change elsewhere waits for the next walk, which finds nothing of
     /// the move left to read or judge.

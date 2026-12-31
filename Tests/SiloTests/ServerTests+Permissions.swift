@@ -5,6 +5,7 @@ import Foundation
 import SiloClient
 import SiloKit
 import SiloStore
+import SmdKit
 import SmdSidecar
 import Testing
 import WireMVCTesting
@@ -156,6 +157,78 @@ extension ServerTests {
                 "a binding's own rules stay the operator's"
             )
             _ = try await client.send("POST", "/v1/jobs/\(job.id)/cancel", headers: Self.operatorHeaders)
+        }
+    }
+
+    @Test func aProducerDeclaresAFeatureAndChangesNothingElse() async throws {
+        struct Declare: Encodable {
+            var type: String
+            var title: String?
+        }
+        struct Read: Decodable {
+            struct Container: Decodable { var features: [SiloClient.DeclaredFeature] }
+            var container: Container
+        }
+        var film = Self.episode("00000000000000f1", "Uno", premiered: "2015-02-08")
+        film.features = [Feature(id: "commentary1", type: .commentary, title: "Writers")]
+        try await withLibrary("declared", holding: [film]) { client in
+            let token = try await approvedNode(client, id: "producer-4", permissions: [.ingest])
+            let encoder = try await approvedNode(client, id: "worker-4", permissions: [.encode])
+            func headers(_ token: String?) -> [String: String] {
+                ["Content-Type": "application/json"].merging(token.map { ["Authorization": "Bearer \($0)"] } ?? [:]) {
+                    $1
+                }
+            }
+            let path = "/v1/libraries/declared/containers/\(film.id)"
+            func declare(_ type: String, _ title: String?, as token: String?) async throws -> TestResponse {
+                try await client.post(
+                    "\(path)/features",
+                    json: Declare(type: type, title: title),
+                    headers: headers(token)
+                )
+            }
+            let found = try await client.get(path).json(Read.self).container.features
+            let folder = Fixture.root.appendingPathComponent("Media/declared")
+            let name = try #require(try FileManager.default.contentsOfDirectory(atPath: folder.path).first)
+            let document = folder.appendingPathComponent("\(name)/container.smd")
+            let original = try Data(contentsOf: document)
+
+            for refused in [nil, encoder] {
+                #expect(try await declare("commentary", "Cast", as: refused).status == 401)
+            }
+            #expect(try await declare("subtitles", nil, as: token).status == 422, "a type the route does not take")
+            #expect(try Data(contentsOf: document) == original)
+
+            let made = try await declare("commentary", " Cast & Crew ", as: token)
+            #expect(made.status == 201)
+            let feature = try made.json(SiloClient.DeclaredFeature.self)
+            #expect(feature.type == "commentary" && feature.title == "Cast & Crew")
+            #expect(feature.id == "commentary2", "the first that is free")
+            let again = try await declare("commentary", "Cast & Crew", as: token)
+            #expect(again.status == 200)
+            #expect(try again.json(SiloClient.DeclaredFeature.self) == feature, "sent again, the one the first made")
+            let second = try await declare("commentary", nil, as: token).json(SiloClient.DeclaredFeature.self)
+            #expect(second.id == "commentary3")
+            let music = try await declare("isolatedMusic", nil, as: token).json(SiloClient.DeclaredFeature.self)
+            #expect(music.id == "music1" && music.title == nil)
+            #expect(
+                try await client.get(path).json(Read.self).container.features == found + [feature, second, music],
+                "read at once, after those it had"
+            )
+
+            let before = try SidecarFile.sidecar(from: original)
+            var after = try SidecarFile.sidecar(from: Data(contentsOf: document))
+            after.container.features = before.container.features
+            #expect(after.container == before.container, "nothing else it says is changed")
+
+            let absent = "/v1/libraries/declared/containers/00000000deadbeef/features"
+            #expect(
+                try await client.post(absent, json: Declare(type: "commentary"), headers: headers(token)).status == 404
+            )
+            #expect(
+                try await client.send("PUT", path, body: Data("{}".utf8), headers: headers(token)).status == 401,
+                "every other change to a container stays the operator's"
+            )
         }
     }
 

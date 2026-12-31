@@ -330,6 +330,33 @@ extension SiloClient {
         var declined: [Container.ExternalRef]?
     }
 
+    /// A feature declared on a container: what a binding's feature map names it by, and what it is.
+    public struct DeclaredFeature: Hashable, Sendable, Codable {
+        public var id: String
+        public var type: String
+        public var title: String?
+    }
+
+    private struct NewFeature: Encodable {
+        var type: String
+        var title: String?
+    }
+
+    /// Declares a commentary or an isolated score on a container the library holds; one it has of the
+    /// same type and title is answered as it is.
+    public func declareFeature(
+        _ type: String,
+        title: String?,
+        on container: String,
+        in library: String
+    ) async throws -> DeclaredFeature {
+        try await send(
+            "POST",
+            "/v1/libraries/\(library)/containers/\(container)/features",
+            body: NewFeature(type: type, title: title)
+        )
+    }
+
     /// Sets a container's own fields in a library's sidecar from its repository document, onto the
     /// sidecar whose digest is `basedOn`. Refused with `status(409, _)`, naming the digest the library
     /// holds, when that is no longer it, and with `status(422, _)` carrying the result and its findings
