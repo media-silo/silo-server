@@ -2875,6 +2875,11 @@ components:
             Names for the chapters of the joined media, by number from one across its segments.
           items:
             $ref: "#/components/schemas/Chapter"
+        names:
+          type: array
+          description: Names for the audio and subtitle streams of the joined media.
+          items:
+            $ref: "#/components/schemas/TrackName"
         originalLanguage:
           type: string
           description: >
@@ -2925,6 +2930,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Chapter"
+        names:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrackName"
         originalLanguage:
           type: string
         segments:
@@ -3427,6 +3436,12 @@ components:
           description: The chapters the output is to have; absent when it is to have its one source's own.
           items:
             $ref: "#/components/schemas/OutputChapter"
+        titles:
+          type: array
+          description: >
+            What each of the output's audio and subtitle streams is titled; absent when it has none.
+          items:
+            $ref: "#/components/schemas/TrackTitle"
 
     OutputChapter:
       description: >
@@ -4074,6 +4089,35 @@ components:
         subtitle:
           type: integer
           description: From one, among the file's subtitle streams.
+
+    TrackName:
+      type: object
+      required: [kind, index, name]
+      properties:
+        kind:
+          type: string
+          enum: [audio, subtitle]
+        index:
+          type: integer
+          description: From one, among the joined media's streams of the kind.
+        name:
+          type: string
+
+    TrackTitle:
+      description: >
+        What a stream of an encode's output is titled. With no title it is to have none, and its
+        source's is removed.
+      type: object
+      required: [kind, index]
+      properties:
+        kind:
+          type: string
+          enum: [audio, subtitle]
+        index:
+          type: integer
+          description: From one, among the output's streams of the kind.
+        title:
+          type: string
 
     Chapter:
       type: object

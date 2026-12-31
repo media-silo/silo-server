@@ -141,6 +141,7 @@ private struct NewBinding: Decodable {
     var alternative: String?
     var tracks: [TrackMapping]?
     var chapters: [SmdSidecar.Chapter]?
+    var names: [TrackName]?
     var originalLanguage: String?
     var segments: [Binding.Segment]
 
@@ -152,6 +153,7 @@ private struct NewBinding: Decodable {
             alternative: alternative,
             tracks: tracks ?? [],
             chapters: chapters ?? [],
+            names: names ?? [],
             originalLanguage: try BadBinding.originalLanguage(originalLanguage),
             segments: segments
         )

@@ -2591,6 +2591,7 @@ extension ServerTests {
     struct BindingBody: Decodable {
         var id: String
         var segments: [Binding.Segment]
+        var names: [TrackName]?
         var originalLanguage: String?
         var recipes: [String]
     }
@@ -2624,14 +2625,16 @@ extension ServerTests {
         item: String = "part2",
         documents: [String] = Self.documents,
         names: String = "[]",
+        trackNames: String? = nil,
         originalLanguage: String? = nil
     ) -> Data {
         let documents = String(decoding: try! JSONEncoder().encode(documents), as: UTF8.self)
         let span = chapters.map { #", "chapters": { "from": \#($0.0), "to": \#($0.1) }"# } ?? ""
         let language = originalLanguage.map { #""originalLanguage": "\#($0)","# } ?? ""
+        let tracks = trackNames.map { #""names": \#($0),"# } ?? ""
         return Data(
             """
-            { "library": "main", "containers": \(documents), "item": "\(item)", \(language)
+            { "library": "main", "containers": \(documents), "item": "\(item)", \(language) \(tracks)
               "tracks": [ { "feature": "commentary1", "audio": 2 } ], "chapters": \(names),
               "segments": [ { "source": "\(source)"\(span) } ] }
             """.utf8
@@ -2897,6 +2900,32 @@ extension ServerTests {
             )
             #expect(misnamed.0 == 400)
             #expect(misnamed.1.contains("chapter 2 is named, which the joined media does not have"), "a span of one")
+            let unnamable = [
+                (
+                    #"[ { "kind": "audio", "index": 3, "name": "Q&A" } ]"#, 400,
+                    "audio 3 is named, which the joined media"
+                ),
+                (#"[ { "kind": "audio", "index": 2, "name": " " } ]"#, 400, "audio 2 is given an empty name"),
+                (#"[ { "kind": "video", "index": 1, "name": "Film" } ]"#, 422, ""),
+            ]
+            for (names, status, reason) in unnamable {
+                let refused = try await answer(
+                    "/v1/bindings",
+                    Self.bindingBody(source: source.id, trackNames: names)
+                )
+                #expect(refused.0 == status, "\(names)")
+                #expect(reason.isEmpty || refused.1.contains(reason))
+            }
+            let titled = try await client.send(
+                "POST",
+                "/v1/bindings",
+                body: Self.bindingBody(
+                    source: source.id,
+                    trackNames: #"[ { "kind": "audio", "index": 2, "name": "Q&A" } ]"#
+                ),
+                headers: Self.operatorHeaders
+            ).json(BindingBody.self)
+            #expect(titled.names == [TrackName(kind: .audio, index: 2, name: "Q&A")], "a name that can be, kept")
             #expect(
                 try await answer("/v1/bindings", Self.bindingBody(source: "nothing")).1.contains("no source nothing")
             )

@@ -236,7 +236,8 @@ struct SiloClientTests {
             job: job,
             recipe: nil,
             segments: [ClaimedSegment(source: "s1", copy: copy, start: 1497.6, end: 2995.2)],
-            chapters: [OutputChapter(start: 0, end: 1497.6, title: "Opening")]
+            chapters: [OutputChapter(start: 0, end: 1497.6, title: "Opening")],
+            titles: [TrackTitle(kind: .audio, index: 1), TrackTitle(kind: .audio, index: 2, title: "Commentary")]
         )
         let client = Self.client(token: "secret") { request in
             seen.withLock { $0.append((request.httpMethod ?? "", request.url?.path ?? "", Self.body(of: request))) }

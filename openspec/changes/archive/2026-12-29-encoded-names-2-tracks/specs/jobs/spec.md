@@ -23,4 +23,5 @@ out.
 - **WHEN** a track its source titles `Surround 5.1` is encoded to two channels and nothing else names it
 - **THEN** the claim says the track has no title
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloKitTests/BindingTests.swift` (`aTrackIsTitledByTheFirstThatNamesIt`), `Tests/SiloTests/JobTests.swift`
+(`aClaimTitlesTheOutputsTracks`), `Tests/SiloClientTests/SiloClientTests.swift` (`aJobIsMadeFromARecipeAndAClaimCarriesItsSegments`).

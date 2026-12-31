@@ -12,4 +12,5 @@ has the title the claim gave it, or none where the claim gave none.
 - **WHEN** a worker encodes a job whose claim titles output audio 2 `Q&A Commentary`
 - **THEN** the output's second audio stream has that title, and the result says the names matched
 
-Pinned by: nothing yet.
+Pinned by: `Tests/SiloTests/JobTests.swift` (`aSpanOfOneHeldSourceAndAWholeFetchedOneAreEncodedAsOneInput`,
+`namesThatDidNotArriveAreReportedAndFailNothing`).

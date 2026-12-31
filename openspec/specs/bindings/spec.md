@@ -23,14 +23,15 @@ Documentation: [README](../../../README.md).
 `POST /v1/bindings`, behind the [ingest gate](../node-discovery/spec.md), SHALL take a binding: the
 library, the item's container lineage as repository documents, the item, and its optional alternative; the feature map,
 mapping the last container's features to streams by kind and index from one among streams of the
-kind; the chapter names the presentation will carry; optionally the language its title was made in; and one or more segments, each a source's id and optionally a span of its chapters,
+kind; the chapter names the presentation will carry; names for its tracks, each an audio or subtitle stream by
+kind and index counted the same way; optionally the language its title was made in; and one or more segments, each a source's id and optionally a span of its chapters,
 `from` and `to` inclusive. A binding SHALL name no ruleset: applying one is its own operation, as
 [recipes](../recipes/spec.md) describes, and making a binding SHALL resolve nothing. The silo SHALL
 mint the binding's id, a lowercased UUID that is also the binding's id in the shared store should it
 be contributed, keep the binding as one JSON file under its state directory, answer 201 with it, and
 never change a binding once made. A binding that says what a binding the silo holds says — its
 library; its item, as the id of the item's container and the item's id; its alternative; its segments,
-in order, each a source and a span; its feature map; its chapter names; and its original language — SHALL be that binding,
+in order, each a source and a span; its feature map; its chapter names; its track names; and its original language — SHALL be that binding,
 answered 200 with nothing stored, whatever copies of its lineage's documents it carries, since the
 silo reads the lineage from the library whenever it resolves or checks the binding. What the sidecar
 records of where a presentation came from is derived from the binding — its id and its segments'
@@ -59,7 +60,11 @@ sources' natural keys — and never given beside it.
   sent again carrying the edited document
 - **THEN** the answer is 200 with the binding made first, and the silo holds one binding of the entry
 
-Pinned by: `Tests/SiloKitTests/BindingTests.swift` (`anEpisodeOutOfAPlayAllTitleIsItsChapterSpan`, `aFilmAcrossTwoDiscsIsBothWhole`), `Tests/SiloTests/ServerTests.swift` (`entriesAreBoundAndRulesetsAppliedToThem`), `Tests/SiloStoreTests/RecipeStoreTests.swift` (`bindingsAndRecipesSurviveARestart`), `Tests/SiloTests/RepeatTests.swift` (`aBindingSentAgainIsTheBindingThereIs`).
+#### Scenario: a track named otherwise
+- **WHEN** a binding is made, and sent again with another name for audio 4
+- **THEN** each is a binding of its own
+
+Pinned by: `Tests/SiloKitTests/BindingTests.swift` (`anEpisodeOutOfAPlayAllTitleIsItsChapterSpan`, `aFilmAcrossTwoDiscsIsBothWhole`, `aBindingMadeBeforeTracksWereNamedNamesNone`), `Tests/SiloTests/ServerTests.swift` (`entriesAreBoundAndRulesetsAppliedToThem`), `Tests/SiloStoreTests/RecipeStoreTests.swift` (`bindingsAndRecipesSurviveARestart`), `Tests/SiloTests/RepeatTests.swift` (`aBindingSentAgainIsTheBindingThereIs`).
 
 ### Requirement: A binding's segments are joined in order, and must share a stream layout
 A binding's media SHALL be its segments' spans joined end to end in order, the way `ffmpeg`'s concat
@@ -82,7 +87,8 @@ alternative is not one of that container's; the feature map names a feature the 
 have, or a stream the joined media does not have; a segment names a source the silo does not have; a
 span names a chapter its source does not have, or its `to` comes before its `from`; the segments
 cannot be joined; or a chapter is named that the joined media does not have, is named twice, or is given
-an empty name.
+an empty name; or a track name is for a stream the joined media does not have, is the second for its
+stream, or is empty.
 
 #### Scenario: a span past the end
 - **WHEN** a binding's segment spans chapters 3 to 5 of a source with four chapters
@@ -92,7 +98,7 @@ an empty name.
 - **WHEN** a binding of a source with four chapters names chapter 5
 - **THEN** the binding is refused with 400, naming chapter 5, and nothing is stored
 
-Pinned by: `Tests/SiloTests/ServerTests.swift` (`aBindingOrAnApplicationThatCannotBeMadeKeepsNothing`), `Tests/SiloKitTests/BindingTests.swift` (`segmentsThatCannotBeJoinedAreRefused`, `chaptersAreNamedByTheirNumberInTheJoinedMedia`).
+Pinned by: `Tests/SiloTests/ServerTests.swift` (`aBindingOrAnApplicationThatCannotBeMadeKeepsNothing`), `Tests/SiloKitTests/BindingTests.swift` (`segmentsThatCannotBeJoinedAreRefused`, `chaptersAreNamedByTheirNumberInTheJoinedMedia`, `tracksAreNamedByTheirPlaceAmongTheirKind`).
 
 ### Requirement: Bindings are read openly
 `GET /v1/bindings/{id}` SHALL answer the binding with the ids of its recipes, or 404 for an id the

@@ -34,6 +34,7 @@ package struct JobService: Service, JobsAPI {
     private let recipes: RecipeStore
     private let libraries: Libraries
     private let stagedRules: BindingRulesStore
+    private let stack: RulesStack
     private let checks: CheckSignal
     private let deleted: DeletedStore
     /// The trial jobs whose output is being fetched, so that one is never fetched twice at once.
@@ -52,10 +53,12 @@ package struct JobService: Service, JobsAPI {
         recipes: RecipeStore,
         libraries: Libraries,
         stagedRules: BindingRulesStore,
+        stack: RulesStack,
         checks: CheckSignal,
         deleted: DeletedStore
     ) {
         self.stagedRules = stagedRules
+        self.stack = stack
         self.checks = checks
         self.deleted = deleted
         self.config = config
@@ -235,7 +238,7 @@ package struct JobService: Service, JobsAPI {
 
     /// A leased job with its committed recipe and each of its binding's segments: one copy of the
     /// segment's source, the claimant's own first, and the segment's span in seconds; and the output's
-    /// chapters, when they are not simply its one source's. A job whose
+    /// chapters, when they are not simply its one source's, and its tracks' titles. A job whose
     /// recipe, binding or copies have gone is handed over without its recipe, which the node fails.
     private func claim(of job: Job, by node: String) -> Claim {
         let unrunnable = Claim(job: job, recipe: nil, segments: [])
@@ -260,7 +263,19 @@ package struct JobService: Service, JobsAPI {
         // One whole source that nothing renames keeps its file's own chapters, copied.
         let chapters =
             joined.isOneWholeSource && binding.chapters.isEmpty ? [] : joined.chapters(named: binding.chapters)
-        return Claim(job: job, recipe: recipe, segments: segments, chapters: chapters.isEmpty ? nil : chapters)
+        let titles = recipe.recipe.titles(
+            named: binding.names,
+            mappings: binding.tracks,
+            features: stack.itemContainerNow(of: binding)?.features ?? [],
+            of: joined.spec
+        )
+        return Claim(
+            job: job,
+            recipe: recipe,
+            segments: segments,
+            chapters: chapters.isEmpty ? nil : chapters,
+            titles: titles.isEmpty ? nil : titles
+        )
     }
 
     /// The sources a job's recipe's binding is made from, or nil when the recipe or binding has gone.

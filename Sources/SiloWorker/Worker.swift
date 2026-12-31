@@ -149,8 +149,7 @@ public actor Worker: Service {
 
         let reached = try await reachSources(of: claim)
         let input = try encodeInput(for: claim, reached: reached)
-        let named = claim.chapters.map(ChapterList.init)
-        let chapters = try named.map { list in
+        let chapters = try claim.chapters.map(ChapterList.init).map { list in
             let file = configuration.workFolder.appendingPathComponent("\(job.id).chapters")
             try list.text.write(to: file, atomically: true, encoding: .utf8)
             return file
@@ -172,6 +171,7 @@ public actor Worker: Service {
                 recipe.ffmpegPasses(
                     input: input,
                     chapters: chapters,
+                    titles: claim.titles ?? [],
                     output: output,
                     statistics: passes.appendingPathComponent("statistics")
                 ),
@@ -185,9 +185,9 @@ public actor Worker: Service {
 
         let probed = try await ffprobe.probe(output)
         let mismatches = recipe.verify(against: probed, source: facts)
-        let namesMatched = named.map { $0.matches(probed) }
+        let namesMatched = claim.namesMatch(probed)
         if namesMatched == false {
-            logger.warning("\(job.id): the output's chapters are not the ones the silo gave")
+            logger.warning("\(job.id): the output's chapters or track titles are not the ones the silo gave")
         }
         let defaultMatched = recipe.defaultMatches(probed)
         if defaultMatched == false {

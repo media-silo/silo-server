@@ -217,17 +217,22 @@ public struct Claim: Hashable, Sendable, Codable {
     public var segments: [ClaimedSegment]
     /// The chapters the output is to have; nil when it is to have its one source's own.
     public var chapters: [OutputChapter]?
+    /// A title for each of the output's audio and subtitle streams; nil when it has none of either, and
+    /// from a silo that does not know of them, when the source's are copied.
+    public var titles: [TrackTitle]?
 
     public init(
         job: Job,
         recipe: StoredRecipe?,
         segments: [ClaimedSegment],
-        chapters: [OutputChapter]? = nil
+        chapters: [OutputChapter]? = nil,
+        titles: [TrackTitle]? = nil
     ) {
         self.job = job
         self.recipe = recipe
         self.segments = segments
         self.chapters = chapters
+        self.titles = titles
     }
 }
 

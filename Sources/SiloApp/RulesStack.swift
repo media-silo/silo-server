@@ -30,6 +30,19 @@ package struct RulesStack: Sendable {
         try binding.containers.map { try ContainerFile.container(from: Data($0.utf8)) }
     }
 
+    /// The item's container as the library holds it now, or as the binding has it where the library's
+    /// cannot be read: it is gone, or the walk judged it missing.
+    package func itemContainerNow(of binding: Binding) -> SmdKit.Container? {
+        guard let made = try? lineage(of: binding).last else { return nil }
+        guard let library = libraries.library(binding.library) else { return made }
+        do {
+            guard try index.missing(made.id, in: library.id) == nil else { return made }
+            return try index.sidecar(made.id, in: library.id)?.container ?? made
+        } catch {
+            return made
+        }
+    }
+
     /// The layers above the ruleset, nearest first: the binding's own rules, when it has any, then
     /// the rules in force of each container of the lineage, from the item's own up, as the index
     /// holds their sidecars now. A container with no sidecar, or no `<rules>`, has no layer; rules

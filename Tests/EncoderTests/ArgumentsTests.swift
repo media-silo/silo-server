@@ -259,6 +259,34 @@ struct ArgumentsTests {
         )
     }
 
+    @Test func theOutputsTracksAreTitled() throws {
+        let titles = [
+            TrackTitle(kind: .audio, index: 1), TrackTitle(kind: .audio, index: 2, title: "Q&A Commentary"),
+            TrackTitle(kind: .subtitle, index: 1, title: "English SDH"),
+        ]
+        let recipe = try Self.twoPasses("libx265")
+        let input = EncodeInput.file(URL(fileURLWithPath: "/in/t00.mkv"))
+        let output = URL(fileURLWithPath: "/out/One.mkv")
+        let written = [
+            "-metadata:s:a:0", "title=", "-metadata:s:a:1", "title=Q&A Commentary",
+            "-metadata:s:s:0", "title=English SDH",
+        ]
+        let untitled = recipe.ffmpegArguments(input: input, output: output)
+        #expect(!untitled.contains { $0.hasPrefix("-metadata:s") }, "given none, the source's are copied")
+        let place = try #require(untitled.firstIndex(of: "-map_metadata"))
+        var expected = untitled
+        expected.insert(contentsOf: written, at: place)
+        #expect(recipe.ffmpegArguments(input: input, titles: titles, output: output) == expected)
+
+        let passes = try recipe.ffmpegPasses(
+            input: input,
+            titles: titles,
+            output: output,
+            statistics: URL(fileURLWithPath: "/work/stats")
+        )
+        #expect(passes.map { $0.contains("title=Q&A Commentary") } == [false, true], "the pass that makes the output")
+    }
+
     @Test func twoPassesAreTwoArgumentLists() throws {
         let input = EncodeInput.file(URL(fileURLWithPath: "/in/t00.mkv"))
         let output = URL(fileURLWithPath: "/out/One.mkv")
