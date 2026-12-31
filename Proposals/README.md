@@ -143,3 +143,7 @@ deltas in `openspec/changes/`, as that README describes.
   operator in the ingestion app; a rule can test whether an audio stream is in it; and a ruleset's output may
   ask for its default audio track to be the best main one in that language, scored by the codec and channels
   the output will have, unless the entry's own rules name another.
+- [Declared features](DeclaredFeatures.md) — a node granted `ingest` may declare a commentary or an
+  isolated score on a container the library holds, since a disc is what tells that an entry has one; it
+  is added with an id the silo gives it, sent again it is the same feature, and every other change to a
+  container stays the operator's.

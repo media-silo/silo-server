@@ -340,8 +340,8 @@ Pinned by: `Tests/SiloTests/PermissionTests.swift` (`approvalGrantsWhatTheNodeAs
 The ingest gate SHALL admit a bearer token that is the operator's, and one whose SHA-256 matches the
 stored token hash of an `approved` node granted `ingest`; anything else, including nothing, SHALL be
 401. It SHALL guard the routes a producer speaks, and no others: registering a source, adding and
-removing a source's copies, making a binding, applying a ruleset to a binding, and making, cancelling,
-retrying and placing a job. Every other route that was behind the operator's token SHALL stay behind
+removing a source's copies, making a binding, applying a ruleset to a binding, making, cancelling,
+retrying and placing a job, and declaring a feature on a container. Every other route that was behind the operator's token SHALL stay behind
 it, so a node's token SHALL be refused by the operator's gate whatever it is granted. An accepted node
 token SHALL touch the node's `lastSeenAt`, as at the node gate. The OpenAPI document SHALL say which
 routes accept a node's token with its `node` bearer security scheme beside `operator`.
@@ -359,4 +359,4 @@ routes accept a node's token with its `node` bearer security scheme beside `oper
 - **WHEN** a node granted `ingest` is revoked and then makes a binding with its token
 - **THEN** the answer is 401
 
-Pinned by: `Tests/SiloTests/ServerTests+Permissions.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`, `aNodeGrantedOnlyEncodeIsNoProducer`, `aRevokedProducerIsRefused`).
+Pinned by: `Tests/SiloTests/ServerTests+Permissions.swift` (`aNodeGrantedIngestDoesTheProducersWorkAndNoMore`, `aNodeGrantedOnlyEncodeIsNoProducer`, `aRevokedProducerIsRefused`, `aProducerDeclaresAFeatureAndChangesNothingElse`).
